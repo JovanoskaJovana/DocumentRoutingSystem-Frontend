@@ -40,12 +40,12 @@ const useDownloadDocument = () => {
         } catch (error) {
             console.error("Failed to download document", error);
             setState({
-                loading: false, 
+                loading: false,
                 error
             });
         }
 
-    });
+    }, []);
 
     return {
         ...state, 

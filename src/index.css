@@ -1,3 +1,35 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-[14px] leading-normal text-slate-900 antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  :focus-visible {
+    @apply outline-none ring-[3px] ring-indigo-500/25 rounded-lg;
+  }
+}
+
+@layer components {
+  .kbd {
+    @apply inline-block px-1.5 rounded border border-slate-200 bg-white font-sans text-[11px] font-medium text-slate-500;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

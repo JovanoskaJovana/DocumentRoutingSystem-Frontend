@@ -51,9 +51,13 @@ const documentRepository = {
         const { data } = await axiosInstance.get(`/documents/${documentId}/manual-review/departments`);
         return data;
     },
-    manualRouteDocument: async (documentId, departmentKey) => {
+    getAiSuggestion: async (documentId) => {
+        const { data } = await axiosInstance.get(`/documents/${documentId}/ai-suggestion`);
+        return data;
+    },
+    manualRouteDocument: async (documentId, departmentKey, aiSuggestionShown = false) => {
         const { data } = await axiosInstance.post(`/documents/${documentId}/manual-review`, null, { 
-            params: { departmentKey }
+            params: { departmentKey, aiSuggestionShown }
         });
         return data;
     }

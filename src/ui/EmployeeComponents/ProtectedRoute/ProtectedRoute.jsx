@@ -1,23 +1,14 @@
 import useAuth from "../../../hooks/useAuth";
-import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
-import { useEffect } from "react";
+import { Navigate, Outlet } from "react-router";
+import { Loader2 } from "lucide-react";
 
 const ProtectedRoute = () => {
-    const { isLoggedIn, loading, user } = useAuth();
-    const isRegular = user?.employeeType === "REGULAR";
-    const location = useLocation();
-    const navigate = useNavigate();
-
-    useEffect(() => {
-        if (!loading && isRegular && location.pathname === "/") {
-            navigate("/uploads", { replace: true });
-        }
-    }, [loading, isRegular, location.pathname, navigate]);
+    const { isLoggedIn, loading } = useAuth();
 
     if (loading) {
         return (
-            <div className="h-full flex items-center justify-center">
-                Loading...
+            <div className="h-full grid place-items-center text-slate-400">
+                <Loader2 className="animate-spin" />
             </div>
         );
     }
@@ -30,5 +21,3 @@ const ProtectedRoute = () => {
 };
 
 export default ProtectedRoute;
-
-

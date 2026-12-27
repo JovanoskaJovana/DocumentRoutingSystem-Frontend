@@ -1,65 +1,158 @@
-import Sidebar from "../Layout/Sidebar";
-import Navbar from "../Layout/Navbar";
-import { Outlet, useLocation } from "react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, Outlet, useLocation } from "react-router";
+import { ChevronRight, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import AppSidebar from "./AppSidebar";
+import NewDocumentDialog from "../NewDocument/NewDocumentDialog";
+import { IconButton } from "../components/Button";
+import AppShellContext from "../../contexts/appShellContext";
 import useAuth from "../../hooks/useAuth";
-import { useState, useEffect } from "react";
-import AdminSidebar from "../AdminComponents/AdminSidebar/AdminSidebar";
-import RegularEmployeeSidebar from "../Layout/RegularEmployeeSidebar";
+import useAutoRefresh from "../../hooks/useAutoRefresh";
+import useDocumentsChanged from "../../hooks/useDocumentsChanged";
+import documentRepository from "../../repository/documentRepository";
 
-const pageTitleFromPath = (pathname) => {
-  
-  if (pathname === "/") return "Inbox";
-  if (pathname.startsWith("/suggestions")) return "Suggestions";
-  if (pathname.startsWith("/employees")) return "Employees";
-  if (pathname.startsWith("/downloads")) return "My Downloads";
-  if (pathname.startsWith("/uploads")) return "My Uploads";
-  if (pathname.startsWith("/upload")) return "Upload Document";
-  if (pathname.startsWith("/history")) return "History";
-  if (pathname.startsWith("/department")) return "Department";
-  return "";
+const titleFromPath = (pathname) => {
+    if (pathname === "/") return "Home";
+    if (pathname.startsWith("/inbox")) return "Inbox";
+    if (pathname.startsWith("/documents")) return "Documents";
+    if (pathname.startsWith("/suggestions")) return "Keyword suggestions";
+    if (pathname.startsWith("/employees")) return "Employees";
+    if (pathname.startsWith("/departments")) return "Departments";
+    if (pathname.startsWith("/department/documents")) return "Department documents";
+    return "";
 };
 
+const SIDEBAR_KEY = "flowdesk.sidebar";
+const isSmallScreen = () => window.matchMedia("(max-width: 767px)").matches;
 
 const Layout = () => {
+    const { user } = useAuth();
+    const location = useLocation();
+    const [crumbs, setCrumbs] = useState(null);
+    const [newDocOpen, setNewDocOpen] = useState(false);
+    const [inboxCount, setInboxCount] = useState(0);
 
-  const { user } = useAuth();
-  const location = useLocation();
+    const isAdmin = user?.role === "ADMIN";
+    const isRegular = user?.employeeType === "REGULAR";
+    const canApprove = !isAdmin && !isRegular;
 
-  const [overrideTitle, setOverrideTitle] = useState("");
+    const refreshInboxCount = useCallback(async () => {
+        if (!canApprove) return;
+        try {
+            const data = await documentRepository.getRoutedToEmployeeInbox(0, 1);
+            setInboxCount(data?.totalElements ?? 0);
+        } catch {
+            // Keep the last known number. A 0 would say "nothing is waiting", and we don't know that.
+        }
+    }, [canApprove]);
 
-  const userName = user?.firstName;
-  const isAdmin = user?.role === "ADMIN";
-  const isRegularEmployee = user?.employeeType === "REGULAR";
-  const defaultTitle = pageTitleFromPath(location.pathname);
-  const pageTitle = overrideTitle || defaultTitle;
+    useEffect(() => {
+        refreshInboxCount();
+    }, [refreshInboxCount]);
+    useDocumentsChanged(refreshInboxCount);
+    useAutoRefresh(refreshInboxCount);
 
-  const renderSidebar = () => {
-    if (isAdmin) return <AdminSidebar/>
-    else if (isRegularEmployee) return <RegularEmployeeSidebar/>
-    else return <Sidebar/>
-  };
+    useEffect(() => setCrumbs(null), [location.pathname]);
 
+    // `?new=1` (used by the old /upload URL) opens the New document dialog.
+    useEffect(() => {
+        if (!isAdmin && new URLSearchParams(location.search).get("new") === "1") setNewDocOpen(true);
+    }, [location.search, isAdmin]);
 
-  useEffect(() => {
-    setOverrideTitle("");
-  }, [location.pathname]);
+    // Desktop: the sidebar collapses to an icon rail, and the choice is remembered.
+    // Small screens: the sidebar opens as a drawer over the page.
+    const [sidebarOpen, setSidebarOpen] = useState(() => {
+        try {
+            return localStorage.getItem(SIDEBAR_KEY) !== "closed";
+        } catch {
+            return true;
+        }
+    });
+    const [drawerOpen, setDrawerOpen] = useState(false);
 
-  return (
-    <div className="flex h-screen bg-gradient-to-br from-gray-50 via-[#FFFBF7] to-gray-50">
-      {renderSidebar()}
+    const toggleSidebar = useCallback(() => {
+        if (isSmallScreen()) return setDrawerOpen((open) => !open);
+        setSidebarOpen((open) => {
+            try {
+                localStorage.setItem(SIDEBAR_KEY, open ? "closed" : "open");
+            } catch {
+                // storage unavailable; keep the in-memory state
+            }
+            return !open;
+        });
+    }, []);
 
-      <div className="flex-1 flex flex-col overflow-hidden">
+    useEffect(() => setDrawerOpen(false), [location.pathname]);
 
-        <Navbar title={pageTitle} userName={userName} />
+    useEffect(() => {
+        const onKey = (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+                e.preventDefault();
+                toggleSidebar();
+            }
+            if (e.key === "Escape") setDrawerOpen(false);
+        };
+        document.addEventListener("keydown", onKey);
+        return () => document.removeEventListener("keydown", onKey);
+    }, [toggleSidebar]);
 
-        <main className="flex-1 overflow-y-auto">
+    const shell = useMemo(
+        () => ({ inboxCount, refreshInboxCount, openNewDocument: () => setNewDocOpen(true), canApprove, isRegular, isAdmin, toggleSidebar }),
+        [inboxCount, refreshInboxCount, canApprove, isRegular, isAdmin, toggleSidebar]
+    );
 
-          <Outlet context={{ setPageTitle: setOverrideTitle }} />
-        
-        </main>
-      </div>
-    </div>
-  );
+    // Older screens call setPageTitle(text); newer ones pass breadcrumbs.
+    const outletContext = useMemo(() => ({ setCrumbs, setPageTitle: (title) => setCrumbs(title ? [{ label: title }] : null) }), []);
+    const trail = crumbs ?? [{ label: titleFromPath(location.pathname) }];
+    const SidebarIcon = sidebarOpen ? PanelLeftClose : PanelLeftOpen;
+
+    return (
+        <AppShellContext.Provider value={shell}>
+            <div className="flex h-screen">
+                <div className={`hidden md:block shrink-0 overflow-hidden transition-[width] duration-200 ${sidebarOpen ? "w-[248px]" : "w-[68px]"}`}>
+                    <AppSidebar collapsed={!sidebarOpen} />
+                </div>
+
+                {drawerOpen && (
+                    <div className="md:hidden fixed inset-0 z-40 flex bg-slate-900/40 animate-fade-in" onMouseDown={(e) => e.target === e.currentTarget && setDrawerOpen(false)}>
+                        <div className="h-full shadow-pop animate-pop-in">
+                            <AppSidebar />
+                        </div>
+                    </div>
+                )}
+
+                <main className="flex flex-col flex-1 min-w-0">
+                    <header className="flex items-center gap-2 h-[60px] shrink-0 px-4 md:px-5 bg-white/80 backdrop-blur border-b border-slate-200">
+                        <IconButton
+                            icon={SidebarIcon}
+                            label={sidebarOpen ? "Collapse sidebar (Ctrl+B)" : "Expand sidebar (Ctrl+B)"}
+                            aria-expanded={sidebarOpen}
+                            onClick={toggleSidebar}
+                        />
+                        <span className="w-px h-5 bg-slate-200" aria-hidden="true" />
+                        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 pl-1 text-slate-400">
+                            {trail.map((crumb, i) => (
+                                <span key={i} className="flex items-center gap-1.5 min-w-0">
+                                    {i > 0 && <ChevronRight size={14} />}
+                                    {crumb.to ? (
+                                        <Link to={crumb.to} className="hover:text-slate-900">
+                                            {crumb.label}
+                                        </Link>
+                                    ) : (
+                                        <b className="truncate font-semibold text-slate-900">{crumb.label}</b>
+                                    )}
+                                </span>
+                            ))}
+                        </nav>
+                    </header>
+
+                    <div className="flex-1 min-h-0 overflow-auto">
+                        <Outlet context={outletContext} />
+                    </div>
+                </main>
+            </div>
+            <NewDocumentDialog open={newDocOpen} onClose={() => setNewDocOpen(false)} />
+        </AppShellContext.Provider>
+    );
 };
 
 export default Layout;

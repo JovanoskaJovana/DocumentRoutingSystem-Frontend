@@ -5,7 +5,7 @@ import authRepository from "../../../repository/authRepository";
 import useAuth from "../../../hooks/useAuth";
 
     const navItems = [
-        { icon: Lightbulb, label: "suggestions", path: "/suggestions" },  // was "/"
+        { icon: Lightbulb, label: "suggestions", path: "/suggestions" }, 
         { icon: Building2, label: "department documents", path: "/department/documents" },
         { icon: Users, label: "employees", path: "/employees" },
         { icon: Building2, label: "departments", path: "/departments" },

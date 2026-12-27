@@ -46,7 +46,7 @@ const useDocumentVersions = (documentId, page = 0, size = 7) => {
 
     return {
         ...state,
-        refresh: useDocumentVersions,
+        refresh: fetchVersions,
         content,
         totalPages,
         totalElements

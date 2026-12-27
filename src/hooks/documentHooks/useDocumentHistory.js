@@ -1,58 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
 import documentRepository from "../../repository/documentRepository";
+import useDocumentPage from "./useDocumentPage";
 
-const initialState = {
-    data: null,
-    loading: true,
-    error: null
-}
-
-const useDocumentHistory = (page = 0, size = 7) => {
-
-    const[state, setState] = useState(initialState);
-
-    const fetchHistory = useCallback( async () => {
-
-        setState(prev => ({
-            ...prev,
-            loading: true,
-            error: null
-        }));
-  
-        try {
-            const data = await documentRepository.getRoutedToEmployeeHistory(page, size);
-            setState({
-                data,
-                loading: false,
-                error: null
-            });
-        } catch (error) {
-            console.error("Failed to fetch history inbox", error);
-            setState({
-                data: null,
-                loading: false,
-                error
-            });
-        }
-    }, [page, size]);
-
-
-    useEffect(() => {
-        fetchHistory();
-    }, [fetchHistory]);
-
-    const content = state.data?.content ?? [];
-    const totalPages = state.data?.totalPages ?? 0;
-    const totalElements = state.data?.totalElements ?? 0;
-
-    return {
-        ...state,
-        refresh: fetchHistory,
-        content,
-        totalPages,
-        totalElements
-    };
-
-};
+const useDocumentHistory = (page = 0, size = 7, enabled = true) =>
+    useDocumentPage(documentRepository.getRoutedToEmployeeHistory, page, size, enabled);
 
 export default useDocumentHistory;

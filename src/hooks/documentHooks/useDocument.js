@@ -1,26 +1,34 @@
 import { useCallback, useEffect, useState } from "react";
 import documentRepository from "../../repository/documentRepository";
 
-const useDocument = (documentId) => {
-  const [document, setDocument] = useState(null);
+const initialState = {
+  document: null,
+  loading: true,
+  error: null
+};
+
+// Bump `reloadKey` to fetch the document again (e.g. after an edit).
+const useDocument = (documentId, reloadKey = 0) => {
+  const [state, setState] = useState(initialState);
 
   const fetchDocument = useCallback(async () => {
     if (!documentId) return;
 
+    setState(prev => ({ ...prev, loading: true, error: null }));
     try {
       const data = await documentRepository.getDocument(documentId);
-      setDocument(data);
+      setState({ document: data, loading: false, error: null });
     } catch (error) {
       console.log("Failed to fetch document :", error);
-      setDocument(null);
+      setState({ document: null, loading: false, error });
     }
   }, [documentId]);
 
   useEffect(() => {
     fetchDocument();
-  }, [fetchDocument]);
+  }, [fetchDocument, reloadKey]);
 
-  return document; 
+  return { ...state, refresh: fetchDocument };
 };
 
 export default useDocument;
