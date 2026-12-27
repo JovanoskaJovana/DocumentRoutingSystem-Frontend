@@ -110,7 +110,7 @@ const InboxPage = () => {
 
     return (
         <Page
-            title="Inbox"
+            title="To approve"
             description={
                 source.loading && !source.data
                     ? "Loading…"

@@ -111,7 +111,7 @@ const DocumentPage = () => {
     const versionId = versionIdFromUrl(doc?.currentVersionDownloadUrl);
 
     useEffect(() => {
-        setCrumbs([{ label: "Documents", to: "/documents" }, { label: title }]);
+        setCrumbs([{ label: "Home", to: "/" }, { label: title }]);
     }, [setCrumbs, title]);
 
     const setTab = (value) =>

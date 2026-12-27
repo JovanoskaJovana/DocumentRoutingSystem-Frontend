@@ -1,5 +1,5 @@
 import { NavLink, useNavigate } from "react-router";
-import { Building2, ChevronsUpDown, FolderOpen, Home, Inbox, Lightbulb, LogOut, PanelLeftClose, Plus, Users } from "lucide-react";
+import { Building2, ChevronsUpDown, FileText, FolderOpen, Home, Inbox, Lightbulb, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Users } from "lucide-react";
 import Logo from "./Logo";
 import Avatar from "../components/Avatar";
 import Menu from "../components/Menu";
@@ -7,10 +7,12 @@ import useAuth from "../../hooks/useAuth";
 import authRepository from "../../repository/authRepository";
 import { useAppShell } from "../../contexts/appShellContext";
 
+// The label, the URL and the page's file name always match.
 const employeeNav = (canApprove) => [
     { to: "/", label: "Home", icon: Home, end: true },
-    canApprove && { to: "/inbox", label: "Inbox", icon: Inbox, badge: "inbox" },
-    { to: "/documents", label: "Documents", icon: FolderOpen },
+    canApprove && { to: "/to-approve", label: "To approve", icon: Inbox, badge: true },
+    { to: "/my-documents", label: "My documents", icon: FileText },
+    { to: "/department-documents", label: "Department documents", icon: Building2 },
 ];
 
 const adminNav = [
@@ -24,11 +26,12 @@ const adminNav = [
 const AppSidebar = ({ collapsed = false }) => {
     const navigate = useNavigate();
     const { user, logout } = useAuth();
-    const { inboxCount, openNewDocument, canApprove, isAdmin, isRegular, toggleSidebar } = useAppShell();
+    const { inboxCount, openNewDocument, canApprove, isAdmin, toggleSidebar } = useAppShell();
 
     const fullName = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.sub || "Signed in";
-    const roleLabel = isAdmin ? "Administrator" : isRegular ? "Employee" : "Signatory";
     const items = (isAdmin ? adminNav : employeeNav(canApprove)).filter(Boolean);
+    const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+    const toggleLabel = `${collapsed ? "Expand" : "Collapse"} sidebar`;
 
     const handleLogout = () => {
         authRepository
@@ -41,20 +44,9 @@ const AppSidebar = ({ collapsed = false }) => {
     };
 
     return (
-        <aside className={`flex flex-col h-full gap-1 pt-4 pb-3 bg-sidebar border-r border-slate-200 ${collapsed ? "w-[68px] items-center px-2" : "w-[248px] px-3"}`}>
-            <div className={`flex items-center pt-1 pb-4 ${collapsed ? "justify-center" : "justify-between pl-2"}`}>
+        <aside className={`flex flex-col h-full pt-6 pb-4 bg-sidebar text-indigo-950 ${collapsed ? "w-[68px] items-center px-2" : "w-[248px] px-3"}`}>
+            <div className={`flex items-center h-9 mb-5 ${collapsed ? "" : "pl-2.5"}`}>
                 <Logo withText={!collapsed} />
-                {!collapsed && (
-                    <button
-                        type="button"
-                        onClick={toggleSidebar}
-                        aria-label="Collapse sidebar"
-                        title="Collapse sidebar (Ctrl+B)"
-                        className="grid place-items-center w-8 h-8 rounded-lg text-slate-400 transition-colors hover:bg-slate-200/60 hover:text-slate-900"
-                    >
-                        <PanelLeftClose size={18} strokeWidth={1.8} />
-                    </button>
-                )}
             </div>
 
             {!isAdmin && (
@@ -63,49 +55,56 @@ const AppSidebar = ({ collapsed = false }) => {
                     onClick={openNewDocument}
                     aria-label="New document"
                     title={collapsed ? "New document" : undefined}
-                    className={`flex items-center justify-center gap-2 h-[38px] mb-3.5 rounded-[9px] bg-indigo-600 text-white font-semibold shadow-primary transition hover:bg-indigo-700 active:scale-[.98] ${
-                        collapsed ? "w-[38px]" : "w-full"
-                    }`}
+                    className={`flex items-center justify-center gap-2 h-11 mb-5 shrink-0 rounded-[10px] bg-indigo-600 text-white text-sm font-semibold transition-colors hover:bg-indigo-700 ${collapsed ? "w-11" : "w-full"}`}
                 >
                     <Plus size={collapsed ? 18 : 16} strokeWidth={2.2} />
                     {!collapsed && "New document"}
                 </button>
             )}
 
-            <nav aria-label="Main" className={`flex flex-col gap-0.5 ${collapsed ? "items-center" : ""}`}>
-                {items.map((item) => (
-                    <NavLink
-                        key={item.to}
-                        to={item.to}
-                        end={item.end}
-                        title={collapsed ? item.label : undefined}
-                        aria-label={collapsed ? item.label : undefined}
-                        className={({ isActive }) =>
-                            `relative flex items-center gap-2.5 h-9 rounded-lg font-medium transition-colors ${collapsed ? "w-10 justify-center" : "px-2.5"} ${
-                                isActive ? "bg-white text-slate-900 shadow-card ring-1 ring-slate-200" : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900"
-                            }`
-                        }
-                    >
-                        {({ isActive }) => (
-                            <>
-                                <item.icon size={18} strokeWidth={1.8} className={isActive ? "text-indigo-600" : ""} />
-                                {!collapsed && item.label}
-                                {item.badge === "inbox" && inboxCount > 0 && (
-                                    <span
-                                        className={`grid place-items-center rounded-full bg-indigo-600 text-white font-semibold ${
-                                            collapsed ? "absolute -top-1 -right-1 min-w-4 h-4 px-1 text-[10px] ring-2 ring-sidebar" : "ml-auto min-w-5 h-5 px-1.5 text-[11.5px]"
-                                        }`}
-                                    >
-                                        {inboxCount}
-                                    </span>
-                                )}
-                            </>
-                        )}
-                    </NavLink>
-                ))}
+            <nav aria-label="Main" className={`flex flex-col gap-1 ${collapsed ? "items-center" : ""}`}>
+                {items.map((item) => {
+                    const count = item.badge ? inboxCount : 0;
+                    return (
+                        <NavLink
+                            key={item.to}
+                            to={item.to}
+                            end={item.end}
+                            title={collapsed ? item.label : undefined}
+                            aria-label={collapsed ? (count > 0 ? `${item.label}, ${count} waiting` : item.label) : undefined}
+                            className={({ isActive }) =>
+                                `relative flex items-center gap-2.5 h-11 rounded-[10px] text-sm transition-colors ${collapsed ? "w-11 justify-center" : "px-3"} ${
+                                    isActive ? "bg-white text-indigo-800 font-semibold" : "text-indigo-900 font-medium hover:bg-white/50"
+                                }`
+                            }
+                        >
+                            <item.icon size={18} strokeWidth={1.8} className="shrink-0" />
+                            {!collapsed && item.label}
+                            {count > 0 && (
+                                <span
+                                    className={`grid place-items-center rounded-full bg-amber-400 text-indigo-950 font-bold ${
+                                        collapsed ? "absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 text-[10px]" : "ml-auto min-w-6 h-[22px] px-1.5 text-xs"
+                                    }`}
+                                >
+                                    {count}
+                                </span>
+                            )}
+                        </NavLink>
+                    );
+                })}
             </nav>
 
-            <div className="mt-auto">
+            <div className={`flex flex-col gap-1 mt-auto ${collapsed ? "items-center" : ""}`}>
+                <button
+                    type="button"
+                    onClick={toggleSidebar}
+                    aria-label={collapsed ? toggleLabel : undefined}
+                    title={`${toggleLabel} (Ctrl+B)`}
+                    className={`flex items-center gap-2.5 h-11 rounded-[10px] text-sm font-medium text-indigo-900 transition-colors hover:bg-white/50 ${collapsed ? "w-11 justify-center" : "w-full px-3"}`}
+                >
+                    <ToggleIcon size={18} strokeWidth={1.8} className="shrink-0" />
+                    {!collapsed && toggleLabel}
+                </button>
                 <Menu
                     placement="top"
                     align="left"
@@ -118,16 +117,13 @@ const AppSidebar = ({ collapsed = false }) => {
                             aria-label={collapsed ? `${fullName}, account menu` : undefined}
                             title={collapsed ? fullName : undefined}
                             onClick={toggle}
-                            className={`flex items-center gap-2.5 rounded-[10px] text-left transition-colors hover:bg-slate-200/50 ${collapsed ? "p-1" : "w-full p-2"}`}
+                            className={`flex items-center gap-2.5 min-h-11 rounded-[10px] text-left text-sm transition-colors hover:bg-white/50 ${collapsed ? "p-1.5" : "w-full px-2.5"}`}
                         >
-                            <Avatar name={fullName} size="md" />
+                            <Avatar name={fullName} size="md" className="bg-indigo-600 text-white" />
                             {!collapsed && (
                                 <>
-                                    <span className="flex-1 min-w-0">
-                                        <b className="block truncate text-[13.5px] font-semibold">{fullName}</b>
-                                        <span className="text-xs text-slate-400">{roleLabel}</span>
-                                    </span>
-                                    <ChevronsUpDown size={16} className="text-slate-400" />
+                                    <span className="flex-1 min-w-0 truncate font-semibold">{fullName}</span>
+                                    <ChevronsUpDown size={16} aria-hidden="true" />
                                 </>
                             )}
                         </button>

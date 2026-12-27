@@ -13,8 +13,8 @@ export default {
         'gold-light': '#F08A3F',
         'gold-muted': '#C87A47',
         // redesign
-        canvas: '#F8FAFC',
-        sidebar: '#F5F6FA',
+        canvas: '#F4F4FE',
+        sidebar: '#E0E3FC',
       },
       boxShadow: {
         card: '0 1px 2px rgba(15,23,42,.05)',

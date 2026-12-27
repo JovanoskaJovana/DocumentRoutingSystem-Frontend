@@ -2,7 +2,7 @@ import { Loader2 } from "lucide-react";
 
 const variants = {
     primary: "bg-indigo-600 text-white shadow-primary hover:bg-indigo-700",
-    secondary: "bg-white text-slate-900 border border-slate-200 shadow-card hover:bg-slate-50 hover:border-slate-300",
+    secondary: "bg-white text-slate-900 border border-slate-300 shadow-card hover:bg-slate-50 hover:border-slate-400",
     ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
     approve: "bg-emerald-600 text-white shadow-card hover:bg-emerald-700",
     reject: "bg-white text-rose-700 border border-rose-200 hover:bg-rose-50",
@@ -12,7 +12,7 @@ const variants = {
 const sizes = {
     sm: "h-8 px-2.5 text-[13px] gap-1.5",
     md: "h-9 px-3.5 text-[13.5px] gap-2",
-    lg: "h-10 px-4 text-sm gap-2",
+    lg: "h-11 px-[18px] text-sm gap-2",
 };
 
 const Button = ({

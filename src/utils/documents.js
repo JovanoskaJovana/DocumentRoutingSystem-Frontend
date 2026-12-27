@@ -75,6 +75,17 @@ export const timeAgo = (iso) => {
     return "just now";
 };
 
+const LONG_WAIT_DAYS = 5;
+
+// How long a document has been waiting, in calendar days: { label: "6 days", long: true }.
+export const waitingTime = (iso, now = new Date()) => {
+    const since = new Date(iso ?? NaN);
+    if (Number.isNaN(since.getTime())) return null;
+    const midnight = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+    const days = Math.max(0, Math.round((midnight(now) - midnight(since)) / 86400000));
+    return { label: days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"}`, long: days >= LONG_WAIT_DAYS };
+};
+
 export const initials = (name = "") =>
     name
         .split(" ")

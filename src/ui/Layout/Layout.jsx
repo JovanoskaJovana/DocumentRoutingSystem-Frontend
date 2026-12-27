@@ -12,8 +12,11 @@ import documentRepository from "../../repository/documentRepository";
 
 const titleFromPath = (pathname) => {
     if (pathname === "/") return "Home";
-    if (pathname.startsWith("/inbox")) return "Inbox";
-    if (pathname.startsWith("/documents")) return "Documents";
+    if (pathname.startsWith("/to-approve")) return "To approve";
+    if (pathname.startsWith("/my-documents")) return "My documents";
+    if (pathname.startsWith("/department-documents")) return "Department documents";
+    if (pathname.startsWith("/downloads")) return "Downloads";
+    if (pathname.startsWith("/documents")) return "Document";
     if (pathname.startsWith("/suggestions")) return "Keyword suggestions";
     if (pathname.startsWith("/employees")) return "Employees";
     if (pathname.startsWith("/departments")) return "Departments";
@@ -103,6 +106,8 @@ const Layout = () => {
     // Older screens call setPageTitle(text); newer ones pass breadcrumbs.
     const outletContext = useMemo(() => ({ setCrumbs, setPageTitle: (title) => setCrumbs(title ? [{ label: title }] : null) }), []);
     const trail = crumbs ?? [{ label: titleFromPath(location.pathname) }];
+    // Employee pages have their own title, so on a big screen they need no bar on top.
+    const barOnBigScreen = isAdmin || location.pathname.startsWith("/documents/");
     const SidebarIcon = sidebarOpen ? PanelLeftClose : PanelLeftOpen;
 
     return (
@@ -121,14 +126,15 @@ const Layout = () => {
                 )}
 
                 <main className="flex flex-col flex-1 min-w-0">
-                    <header className="flex items-center gap-2 h-[60px] shrink-0 px-4 md:px-5 bg-white/80 backdrop-blur border-b border-slate-200">
+                    <header className={`flex items-center gap-2 h-[60px] shrink-0 px-4 md:px-5 bg-white/80 backdrop-blur border-b border-slate-200 ${barOnBigScreen ? "" : "md:hidden"}`}>
                         <IconButton
                             icon={SidebarIcon}
+                            className="md:hidden"
                             label={sidebarOpen ? "Collapse sidebar (Ctrl+B)" : "Expand sidebar (Ctrl+B)"}
                             aria-expanded={sidebarOpen}
                             onClick={toggleSidebar}
                         />
-                        <span className="w-px h-5 bg-slate-200" aria-hidden="true" />
+                        <span className="md:hidden w-px h-5 bg-slate-200" aria-hidden="true" />
                         <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 pl-1 text-slate-400">
                             {trail.map((crumb, i) => (
                                 <span key={i} className="flex items-center gap-1.5 min-w-0">

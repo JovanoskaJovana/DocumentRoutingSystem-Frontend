@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { Building2, ChevronDown, Download, FileText, FolderOpen, Plus, Search, Upload } from "lucide-react";
+import { Link } from "react-router";
+import { ChevronDown, Download, FileText, FolderOpen, Plus, Search } from "lucide-react";
 import Page from "../../components/Page";
 import Card from "../../components/Card";
-import Segmented from "../../components/Segmented";
 import Button, { IconButton } from "../../components/Button";
 import StatusBadge from "../../components/StatusBadge";
 import DocumentMenu, { DownloadIconButton } from "../../components/DocumentMenu";
@@ -18,6 +17,8 @@ import { useAppShell } from "../../../contexts/appShellContext";
 import { formatDate, routeProgress } from "../../../utils/documents";
 
 const PAGE_SIZE = 20;
+
+const TITLES = { uploads: "My documents", department: "Department documents", downloads: "Downloads" };
 
 const TAB_DESCRIPTIONS = {
     uploads: "Documents you've uploaded and where they are in the approval process.",
@@ -77,10 +78,9 @@ const DownloadAgain = ({ item }) => {
     return <IconButton icon={Download} label={`Download ${item.documentTitle} again`} disabled={loading} onClick={() => downloadDocument(item.documentId, item.versionId, item.documentTitle)} />;
 };
 
-const DocumentsPage = () => {
-    const [params, setParams] = useSearchParams();
+// `list` is "uploads", "department" or "downloads". Each one has its own URL.
+const DocumentsPage = ({ list: tab }) => {
     const { isRegular, openNewDocument } = useAppShell();
-    const tab = ["department", "downloads"].includes(params.get("tab")) ? params.get("tab") : "uploads";
     const [page, setPage] = useState(0);
     const [filter, setFilter] = useState("all");
     const [query, setQuery] = useState("");
@@ -115,11 +115,10 @@ const DocumentsPage = () => {
     const loading = tab === "downloads" ? downloads.loading : source.loading;
     const error = tab === "downloads" ? downloads.error : source.error;
     const retry = tab === "downloads" ? downloads.refresh : source.refresh;
-    const count = (hook, value) => (hook.loading || hook.error ? undefined : value);
 
     return (
         <Page
-            title="Documents"
+            title={TITLES[tab]}
             description={TAB_DESCRIPTIONS[tab]}
             actions={
                 <Button variant="primary" icon={Plus} onClick={openNewDocument}>
@@ -127,19 +126,6 @@ const DocumentsPage = () => {
                 </Button>
             }
         >
-            <Segmented
-                stretch
-                className="mb-5"
-                label="Document lists"
-                value={tab}
-                onChange={(value) => setParams(value === "uploads" ? {} : { tab: value })}
-                options={[
-                    { value: "uploads", label: "My uploads", icon: Upload, count: count(uploads, uploads.totalElements) },
-                    { value: "department", label: "My department", icon: Building2, count: count(department, department.totalElements) },
-                    { value: "downloads", label: "Downloaded", icon: Download, count: count(downloads, downloads.data?.length ?? 0) },
-                ]}
-            />
-
             <Card className="overflow-visible">
                 <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 border-b border-slate-200">
                     {tab !== "downloads" && (
