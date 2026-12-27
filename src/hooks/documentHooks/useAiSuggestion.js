@@ -7,14 +7,15 @@ const GIVE_UP_AFTER_MS = 10000;
 const CHECKING = { status: "CHECKING" }; // we don't know yet whether the AI is on
 const NONE = { status: "NONE" }; // no help from the AI: off, too slow or broken
 
-// Asks quietly whether the AI has a suggestion for this document.
+// Reads the saved suggestion for this document. This never asks the AI: the backend does that once, after the upload.
+// `wait` is for the moment right after the upload, when the answer is still on its way.
 // Returns the status CHECKING, WAITING, READY (with departmentKey and message) or NONE.
-const useAiSuggestion = (documentId, active) => {
+const useAiSuggestion = (documentId, wait) => {
     const [suggestion, setSuggestion] = useState(CHECKING);
 
     useEffect(() => {
         setSuggestion(CHECKING);
-        if (!documentId || !active) return;
+        if (!documentId) return;
 
         let stopped = false;
         let nextAsk;
@@ -37,7 +38,7 @@ const useAiSuggestion = (documentId, active) => {
             }
             if (stopped) return;
 
-            if (answer?.status === "WAITING") {
+            if (answer?.status === "WAITING" && wait) {
                 setSuggestion(answer);
                 nextAsk = setTimeout(ask, ASK_EVERY_MS);
             } else {
@@ -51,7 +52,7 @@ const useAiSuggestion = (documentId, active) => {
             clearTimeout(nextAsk);
             clearTimeout(giveUp);
         };
-    }, [documentId, active]);
+    }, [documentId, wait]);
 
     return suggestion;
 };

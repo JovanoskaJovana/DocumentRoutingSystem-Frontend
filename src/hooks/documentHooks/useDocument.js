@@ -20,7 +20,8 @@ const useDocument = (documentId, reloadKey = 0) => {
       setState({ document: data, loading: false, error: null });
     } catch (error) {
       console.log("Failed to fetch document :", error);
-      setState({ document: null, loading: false, error });
+      // Keep the document that is on the screen. Only the first load has nothing to show.
+      setState(prev => ({ ...prev, loading: false, error }));
     }
   }, [documentId]);
 

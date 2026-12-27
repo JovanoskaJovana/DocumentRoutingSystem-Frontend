@@ -1,18 +1,18 @@
 import { Loader2 } from "lucide-react";
 
 const variants = {
-    primary: "bg-indigo-600 text-white shadow-primary hover:bg-indigo-700",
-    secondary: "bg-white text-slate-900 border border-slate-300 shadow-card hover:bg-slate-50 hover:border-slate-400",
+    primary: "bg-indigo-700 text-white hover:bg-indigo-800",
+    secondary: "bg-white text-slate-900 border border-slate-300 hover:bg-slate-50 hover:border-slate-400",
     ghost: "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-    approve: "bg-emerald-600 text-white shadow-card hover:bg-emerald-700",
-    reject: "bg-white text-rose-700 border border-rose-200 hover:bg-rose-50",
+    approve: "bg-indigo-700 text-white hover:bg-indigo-800",
+    reject: "bg-white text-rose-800 border border-slate-300 hover:bg-rose-50 hover:border-rose-300",
     danger: "bg-rose-600 text-white shadow-card hover:bg-rose-700",
 };
 
 const sizes = {
     sm: "h-8 px-2.5 text-[13px] gap-1.5",
     md: "h-9 px-3.5 text-[13.5px] gap-2",
-    lg: "h-11 px-[18px] text-sm gap-2",
+    lg: "h-10 px-[18px] text-sm gap-2",
 };
 
 const Button = ({
@@ -21,6 +21,7 @@ const Button = ({
     size = "md",
     icon: Icon,
     loading = false,
+    disabled = false,
     className = "",
     children,
     ...props
@@ -29,7 +30,8 @@ const Button = ({
     return (
         <Component
             className={`inline-flex items-center justify-center rounded-lg font-semibold whitespace-nowrap transition-colors duration-150 active:scale-[.98] disabled:opacity-60 disabled:pointer-events-none ${variants[variant]} ${sizes[size]} ${className}`}
-            {...(Component === "button" && { type: "button" })}
+            // While it loads it can't be clicked again, so a double click sends one request.
+            {...(Component === "button" && { type: "button", disabled: disabled || loading })}
             {...props}
         >
             {loading ? <Loader2 size={iconSize} className="animate-spin" /> : Icon && <Icon size={iconSize} strokeWidth={2} />}

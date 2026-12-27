@@ -1,239 +1,226 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { Check, CheckCircle2, FileText, Loader2, Route, Upload } from "lucide-react";
+import { Check, FileText, Loader2 } from "lucide-react";
 import Modal, { Field, inputClass } from "../components/Modal";
 import Button from "../components/Button";
-import { Badge } from "../components/StatusBadge";
+import DepartmentChooser from "../components/DepartmentChooser";
+import FileDrop from "./FileDrop";
+import Steps from "./Steps";
 import documentRepository from "../../repository/documentRepository";
 import { notifyDocumentsChanged } from "../../hooks/useDocumentsChanged";
-import DepartmentChooser from "../components/DepartmentChooser";
 
 const MAX_SIZE = 10 * 1024 * 1024;
-const STEPS = ["Details", "File", "Routing"];
 
-const initialState = {
-    step: 1,
-    title: "",
-    file: null,
-    documentId: null,
-    uploading: false,
-    routing: false,
-    needsDepartment: false, // true when automatic routing found no match
-    done: null, // { manualDepartment? }
-    error: null,
+const FILE = "FILE";
+const TITLE = "TITLE";
+const UPLOADING = "UPLOADING";
+const ROUTING = "ROUTING";
+const DEPARTMENT = "DEPARTMENT"; // our rules found no department, so the person chooses
+const SENT = "SENT";
+
+const STEP_NUMBER = { [FILE]: 1, [TITLE]: 2, [UPLOADING]: 3, [ROUTING]: 3, [DEPARTMENT]: 3, [SENT]: 4 };
+
+const empty = { stage: FILE, file: null, title: "", documentId: null, sentTo: null, approvers: [], error: null };
+
+const titleFrom = (file) => file.name.replace(/\.pdf$/i, "").replaceAll("_", " ").trim();
+const sizeOf = (file) => (file.size < 1024 * 1024 ? `${Math.max(1, Math.round(file.size / 1024))} KB` : `${(file.size / 1024 / 1024).toFixed(1)} MB`);
+const messageOf = (error, otherwise) => error?.response?.data?.message ?? otherwise;
+
+const withFile = (file) => {
+    if (!file) return empty;
+    if (file.type && file.type !== "application/pdf") return { ...empty, error: "Choose a PDF file." };
+    if (file.size > MAX_SIZE) return { ...empty, error: "This file is larger than 10 MB." };
+    return { ...empty, stage: TITLE, file, title: titleFrom(file) };
 };
 
-const Stepper = ({ step }) => (
-    <div className="grid grid-cols-3 gap-2" aria-hidden="true">
-        {STEPS.map((label, i) => {
-            const n = i + 1;
-            return (
-                <div key={label}>
-                    <i className={`block h-1 rounded-full transition-colors duration-300 ${n <= step ? "bg-indigo-600" : "bg-slate-200"}`} />
-                    <span className={`block mt-1.5 text-xs font-semibold ${n === step ? "text-indigo-700" : n < step ? "text-slate-600" : "text-slate-400"}`}>
-                        {n} · {label}
-                    </span>
-                </div>
-            );
-        })}
+const FileCard = ({ file, onChange }) => (
+    <div className="flex items-center gap-3 p-3 rounded-lg border border-line bg-canvas">
+        <span className="grid place-items-center w-10 h-10 shrink-0 rounded-[10px] bg-[#E8E8FC] text-indigo-700">
+            <FileText size={20} strokeWidth={1.8} aria-hidden="true" />
+        </span>
+        <div className="flex-1 min-w-0">
+            <p className="truncate font-semibold">{file.name}</p>
+            <p className="text-[13px] text-soft">PDF, {sizeOf(file)}</p>
+        </div>
+        {onChange && (
+            <Button size="sm" onClick={onChange}>
+                Change
+            </Button>
+        )}
     </div>
 );
 
-const NewDocumentDialog = ({ open, onClose }) => {
+const Progress = ({ state, children }) => (
+    <li className={`flex items-center gap-3 px-4 py-3.5 ${state === "next" ? "text-soft" : "font-medium"}`}>
+        <span className="grid place-items-center w-6 h-6 shrink-0">
+            {state === "done" ? (
+                <Check size={19} strokeWidth={2.6} className="text-teal-800" aria-label="Done" />
+            ) : state === "now" ? (
+                <Loader2 size={19} className="animate-spin text-indigo-700" aria-label="In progress" />
+            ) : (
+                <i className="w-2 h-2 rounded-full bg-slate-300" />
+            )}
+        </span>
+        {children}
+    </li>
+);
+
+const Line = ({ label, children }) => (
+    <div className="flex gap-4 px-4 py-3">
+        <dt className="w-24 shrink-0 text-soft">{label}</dt>
+        <dd className="min-w-0 font-medium break-words">{children}</dd>
+    </div>
+);
+
+const box = "rounded-lg border border-line divide-y divide-line";
+
+// `file` is there when the person has already dropped a PDF on Home. Then the dialog starts with the title.
+const NewDocumentDialog = ({ open, file: dropped, onClose }) => {
     const navigate = useNavigate();
-    const [state, setState] = useState(initialState);
-    const [dragging, setDragging] = useState(false);
-    const fileInput = useRef(null);
+    const [state, setState] = useState(empty);
+    const [choosing, setChoosing] = useState(false);
     const set = (patch) => setState((s) => ({ ...s, ...patch }));
 
     useEffect(() => {
-        if (open) setState(initialState);
-    }, [open]);
+        if (open) setState(withFile(dropped));
+    }, [open, dropped]);
 
-    const { step, title, file, documentId, uploading, routing, needsDepartment, done, error } = state;
-    const busy = uploading || routing;
+    const { stage, file, title, documentId, sentTo, approvers, error } = state;
+    const busy = stage === UPLOADING || stage === ROUTING || choosing;
 
-    const upload = async (selected) => {
-        if (!selected || documentId || uploading) return;
-        if (selected.type && selected.type !== "application/pdf") return set({ error: "Choose a PDF file." });
-        if (selected.size > MAX_SIZE) return set({ error: "That file is larger than 10 MB." });
+    const send = async (e) => {
+        e.preventDefault();
+        if (stage !== TITLE) return;
+        if (!title.trim()) return set({ error: "Enter a title." });
 
-        set({ file: selected, uploading: true, error: null });
+        let id = documentId;
         try {
-            const data = await documentRepository.createDocument({ title: title.trim() }, selected);
-            set({ documentId: data.documentId, uploading: false });
-        } catch {
-            set({ file: null, uploading: false, error: "Upload failed. Try again." });
-        }
-    };
-
-    const route = async () => {
-        set({ routing: true, error: null });
-        try {
-            const result = await documentRepository.routeDocument(documentId);
-            if (result?.documentStatus === "FAILED_ROUTING") {
-                set({ routing: false, needsDepartment: true });
-                notifyDocumentsChanged(); // it is in the lists now, as "Needs routing"
-            } else {
-                set({ routing: false, done: {} });
-                notifyDocumentsChanged();
+            // If only the second part failed before, the document already exists and isn't created again.
+            if (!id) {
+                set({ stage: UPLOADING, error: null });
+                id = (await documentRepository.createDocument({ title: title.trim() }, file)).documentId;
             }
-        } catch {
-            set({ routing: false, error: "Routing failed. Try again." });
+            set({ stage: ROUTING, documentId: id, error: null });
+            const result = await documentRepository.routeDocument(id);
+            notifyDocumentsChanged();
+            if (result?.documentStatus === "FAILED_ROUTING") set({ stage: DEPARTMENT });
+            else set({ stage: SENT, approvers: result?.routedToEmployees ?? [] });
+        } catch (failure) {
+            set({ stage: TITLE, error: messageOf(failure, id ? "The document is uploaded, but it wasn't sent. Try again." : "The upload failed. Try again.") });
         }
-    };
-
-    const next = (e) => {
-        e?.preventDefault();
-        if (step === 1) {
-            if (!title.trim()) return set({ error: "Enter a title to continue." });
-            return set({ step: 2, error: null });
-        }
-        if (step === 2) {
-            if (!documentId) return set({ error: "Add a PDF to continue." });
-            return set({ step: 3, error: null });
-        }
-        if (!needsDepartment) route();
     };
 
     const close = () => {
         if (!busy) onClose();
     };
 
-    if (done) {
-        return (
-            <Modal open={open} onClose={close} title="Document sent" width="max-w-[440px]">
-                <div className="flex flex-col items-center text-center py-2">
-                    <span className="grid place-items-center w-14 h-14 mb-3 rounded-full bg-emerald-100 text-emerald-600">
-                        <CheckCircle2 size={26} />
-                    </span>
-                    <p className="text-base font-semibold">“{title.trim()}” is on its way</p>
-                    <p className="mt-1 text-slate-500">
-                        {done.manualDepartment ? `Sent to ${done.manualDepartment}. ` : "Flowdesk routed it automatically. "}
-                        It's now waiting for approval.
-                    </p>
-                    <div className="flex gap-2 mt-5">
-                        <Button onClick={onClose}>Close</Button>
-                        <Button
-                            variant="primary"
-                            onClick={() => {
-                                onClose();
-                                navigate(`/documents/${documentId}`);
-                            }}
-                        >
-                            Open document
-                        </Button>
-                    </div>
-                </div>
-            </Modal>
-        );
-    }
+    const description = {
+        [FILE]: "Step 1 of 3. Which document do you want to send?",
+        [TITLE]: "Step 2 of 3. People will see this title in their lists.",
+        [UPLOADING]: "Step 3 of 3. This takes a few seconds.",
+        [ROUTING]: "Step 3 of 3. This takes a few seconds.",
+        [DEPARTMENT]: "Step 3 of 3. Who should review it?",
+        [SENT]: "Your document is on its way.",
+    }[stage];
+
+    const footer = {
+        [FILE]: (
+            <Button size="lg" onClick={close}>
+                Cancel
+            </Button>
+        ),
+        [TITLE]: (
+            <>
+                <Button size="lg" onClick={() => (documentId ? close() : setState(empty))}>
+                    {documentId ? "Close" : "Back"}
+                </Button>
+                <Button size="lg" type="submit" variant="primary">
+                    {documentId ? "Try again" : "Send"}
+                </Button>
+            </>
+        ),
+        [DEPARTMENT]: (
+            <Button size="lg" disabled={busy} onClick={close}>
+                Choose later
+            </Button>
+        ),
+        [SENT]: (
+            <>
+                <Button size="lg" onClick={close}>
+                    Close
+                </Button>
+                <Button
+                    size="lg"
+                    variant="primary"
+                    onClick={() => {
+                        onClose();
+                        navigate(`/my-documents/${documentId}`);
+                    }}
+                >
+                    View document
+                </Button>
+            </>
+        ),
+    }[stage];
 
     return (
-        <Modal
-            open={open}
-            onClose={close}
-            as="form"
-            onSubmit={next}
-            title="New document"
-            description="Upload a PDF and Flowdesk routes it for approval."
-            footer={
-                <>
-                    <Button variant="ghost" disabled={busy}onClick={() => (step === 1 ? close() : set({ step: step - 1, error: null }))}>
-                        {step === 1 ? "Cancel" : "Back"}
-                    </Button>
-                    {!(step === 3 && needsDepartment) && (
-                        <Button type="submit" variant="primary" loading={routing} disabled={uploading} icon={step === 3 ? Route : undefined}>
-                            {step === 3 ? (routing ? "Routing…" : "Route document") : "Continue"}
-                        </Button>
-                    )}
-                </>
-            }
-        >
-            <Stepper step={step} />
+        <Modal open={open} onClose={close} as="form" onSubmit={send} title={stage === SENT ? "Document sent" : "Upload a document"} description={description} footer={footer}>
+            <Steps current={STEP_NUMBER[stage]} />
 
-            {step === 1 && (
-                <Field label="Title" htmlFor="nd-title" error={error}>
-                    <input
-                        id="nd-title"
-                        className={inputClass}
-                        placeholder="Q4 budget draft"
-                        autoComplete="off"
-                        value={title}
-                        aria-invalid={!!error}
-                        disabled={!!documentId}
-                        onChange={(e) => set({ title: e.target.value, error: null })}
-                    />
-                </Field>
-            )}
-
-            {step === 2 &&
-                (file ? (
-                    <div className="flex items-center gap-3 p-3 rounded-[10px] border border-slate-200 bg-slate-50/70">
-                        <span className="grid place-items-center w-[30px] h-[30px] rounded-lg bg-indigo-50 text-indigo-600">
-                            <FileText size={16} />
-                        </span>
-                        <div className="flex-1 min-w-0">
-                            <div className="truncate font-semibold">{file.name}</div>
-                            <div className="text-[12.5px] text-slate-400">
-                                {uploading ? "Uploading…" : `${Math.max(1, Math.round(file.size / 1024))} KB · Document #${documentId}`}
-                            </div>
-                        </div>
-                        {uploading ? <Loader2 size={18} className="animate-spin text-indigo-600" /> : <Badge tone="green" icon={Check}>Uploaded</Badge>}
-                    </div>
-                ) : (
+            <div className="flex flex-col gap-4 min-h-[190px] pt-1">
+                {stage === FILE && (
                     <>
-                        <label
-                            onDragOver={(e) => {
-                                e.preventDefault();
-                                setDragging(true);
-                            }}
-                            onDragLeave={() => setDragging(false)}
-                            onDrop={(e) => {
-                                e.preventDefault();
-                                setDragging(false);
-                                upload(e.dataTransfer.files?.[0]);
-                            }}
-                            className={`flex flex-col items-center gap-2 px-4 py-8 rounded-xl border-[1.5px] border-dashed text-center cursor-pointer transition-colors ${
-                                dragging ? "border-indigo-500 bg-indigo-50" : "border-slate-300 hover:border-indigo-500 hover:bg-indigo-50"
-                            }`}
-                        >
-                            <input ref={fileInput} type="file" accept="application/pdf" className="sr-only" onChange={(e) => upload(e.target.files?.[0])} />
-                            <span className="grid place-items-center w-10 h-10 rounded-[10px] bg-indigo-50 text-indigo-600">
-                                <Upload size={20} />
-                            </span>
-                            <b className="font-semibold">Drop a PDF here or browse</b>
-                            <small className="text-[12.5px] text-slate-400">PDF up to 10 MB</small>
-                        </label>
-                        {error && <p className="text-[12.5px] text-rose-700">{error}</p>}
+                        <FileDrop className="flex-1" onFile={(selected) => setState(withFile(selected))} />
+                        {error && <p role="alert" className="text-rose-800">{error}</p>}
                     </>
-                ))}
+                )}
 
-            {step === 3 && !needsDepartment && (
-                <div className="flex items-start gap-3 p-3.5 rounded-xl border border-indigo-200 bg-gradient-to-b from-indigo-50/60 to-indigo-50">
-                    <span className="grid place-items-center w-9 h-9 rounded-[9px] bg-white text-indigo-600 shadow-card">
-                        <Route size={18} />
-                    </span>
-                    <div>
-                        <p className="font-semibold">Automatic routing</p>
-                        <p className="text-[13px] text-slate-500">
-                            Flowdesk reads the document and sends it to the department that should approve it. If it can't find a match, you'll choose one.
-                        </p>
-                        {error && <p className="mt-2 text-[12.5px] text-rose-700">{error}</p>}
-                    </div>
-                </div>
-            )}
+                {stage === TITLE && (
+                    <>
+                        <FileCard file={file} onChange={documentId ? null : () => setState(empty)} />
+                        <Field label="Title" htmlFor="nd-title" error={error} hint="It comes from the file name. You can change it.">
+                            <input
+                                id="nd-title"
+                                className={inputClass}
+                                autoComplete="off"
+                                autoFocus
+                                value={title}
+                                aria-invalid={!!error}
+                                disabled={!!documentId}
+                                onChange={(e) => set({ title: e.target.value, error: null })}
+                            />
+                        </Field>
+                    </>
+                )}
 
-            {step === 3 && needsDepartment && (
-                <DepartmentChooser
-                    documentId={documentId}
-                    onBusyChange={(value) => set({ routing: value })}
-                    onRouted={(department) => {
-                        set({ done: { manualDepartment: department.name } });
-                        notifyDocumentsChanged();
-                    }}
-                />
-            )}
+                {(stage === UPLOADING || stage === ROUTING) && (
+                    <ul role="status" className={box}>
+                        <Progress state={stage === UPLOADING ? "now" : "done"}>Uploading “{title.trim()}”</Progress>
+                        <Progress state={stage === ROUTING ? "now" : "next"}>Finding the department that should approve it</Progress>
+                    </ul>
+                )}
+
+                {stage === DEPARTMENT && (
+                    <DepartmentChooser
+                        justUploaded
+                        documentId={documentId}
+                        onBusyChange={setChoosing}
+                        onRouted={(department) => {
+                            set({ stage: SENT, sentTo: department.name });
+                            notifyDocumentsChanged();
+                        }}
+                    />
+                )}
+
+                {stage === SENT && (
+                    <dl className={box}>
+                        <Line label="Document">{title.trim()}</Line>
+                        {sentTo && <Line label="Department">{sentTo}</Line>}
+                        {approvers.length > 0 && <Line label="Waiting for">{approvers.join(", ")}</Line>}
+                        <Line label="Next">You can follow it in My documents.</Line>
+                    </dl>
+                )}
+            </div>
         </Modal>
     );
 };

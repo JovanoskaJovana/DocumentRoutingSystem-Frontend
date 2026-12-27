@@ -8,6 +8,7 @@ import AppShellContext from "../../contexts/appShellContext";
 import useAuth from "../../hooks/useAuth";
 import useAutoRefresh from "../../hooks/useAutoRefresh";
 import useDocumentsChanged from "../../hooks/useDocumentsChanged";
+import useMediaQuery from "../../hooks/useMediaQuery";
 import documentRepository from "../../repository/documentRepository";
 
 const titleFromPath = (pathname) => {
@@ -15,7 +16,6 @@ const titleFromPath = (pathname) => {
     if (pathname.startsWith("/to-approve")) return "To approve";
     if (pathname.startsWith("/my-documents")) return "My documents";
     if (pathname.startsWith("/department-documents")) return "Department documents";
-    if (pathname.startsWith("/downloads")) return "Downloads";
     if (pathname.startsWith("/documents")) return "Document";
     if (pathname.startsWith("/suggestions")) return "Keyword suggestions";
     if (pathname.startsWith("/employees")) return "Employees";
@@ -31,7 +31,7 @@ const Layout = () => {
     const { user } = useAuth();
     const location = useLocation();
     const [crumbs, setCrumbs] = useState(null);
-    const [newDocOpen, setNewDocOpen] = useState(false);
+    const [newDocument, setNewDocument] = useState({ open: false, file: null });
     const [inboxCount, setInboxCount] = useState(0);
 
     const isAdmin = user?.role === "ADMIN";
@@ -58,7 +58,7 @@ const Layout = () => {
 
     // `?new=1` (used by the old /upload URL) opens the New document dialog.
     useEffect(() => {
-        if (!isAdmin && new URLSearchParams(location.search).get("new") === "1") setNewDocOpen(true);
+        if (!isAdmin && new URLSearchParams(location.search).get("new") === "1") setNewDocument({ open: true, file: null });
     }, [location.search, isAdmin]);
 
     // Desktop: the sidebar collapses to an icon rail, and the choice is remembered.
@@ -71,6 +71,9 @@ const Layout = () => {
         }
     });
     const [drawerOpen, setDrawerOpen] = useState(false);
+    // In a narrower window the list and the document need the space, so the sidebar shows only icons.
+    const roomForSidebar = useMediaQuery("(min-width: 1080px)");
+    const collapsed = !sidebarOpen || !roomForSidebar;
 
     const toggleSidebar = useCallback(() => {
         if (isSmallScreen()) return setDrawerOpen((open) => !open);
@@ -99,22 +102,20 @@ const Layout = () => {
     }, [toggleSidebar]);
 
     const shell = useMemo(
-        () => ({ inboxCount, refreshInboxCount, openNewDocument: () => setNewDocOpen(true), canApprove, isRegular, isAdmin, toggleSidebar }),
+        () => ({ inboxCount, refreshInboxCount, openNewDocument: (file = null) => setNewDocument({ open: true, file }), canApprove, isRegular, isAdmin, toggleSidebar }),
         [inboxCount, refreshInboxCount, canApprove, isRegular, isAdmin, toggleSidebar]
     );
 
     // Older screens call setPageTitle(text); newer ones pass breadcrumbs.
     const outletContext = useMemo(() => ({ setCrumbs, setPageTitle: (title) => setCrumbs(title ? [{ label: title }] : null) }), []);
     const trail = crumbs ?? [{ label: titleFromPath(location.pathname) }];
-    // Employee pages have their own title, so on a big screen they need no bar on top.
-    const barOnBigScreen = isAdmin || location.pathname.startsWith("/documents/");
     const SidebarIcon = sidebarOpen ? PanelLeftClose : PanelLeftOpen;
 
     return (
         <AppShellContext.Provider value={shell}>
             <div className="flex h-screen">
-                <div className={`hidden md:block shrink-0 overflow-hidden transition-[width] duration-200 ${sidebarOpen ? "w-[248px]" : "w-[68px]"}`}>
-                    <AppSidebar collapsed={!sidebarOpen} />
+                <div className={`hidden md:block shrink-0 overflow-hidden transition-[width] duration-200 ${collapsed ? "w-[68px]" : "w-[236px]"}`}>
+                    <AppSidebar collapsed={collapsed} />
                 </div>
 
                 {drawerOpen && (
@@ -126,7 +127,8 @@ const Layout = () => {
                 )}
 
                 <main className="flex flex-col flex-1 min-w-0">
-                    <header className={`flex items-center gap-2 h-[60px] shrink-0 px-4 md:px-5 bg-white/80 backdrop-blur border-b border-slate-200 ${barOnBigScreen ? "" : "md:hidden"}`}>
+                    {/* Employee pages have their own title, so on a big screen they need no bar on top. */}
+                    <header className={`flex items-center gap-2 h-[60px] shrink-0 px-4 md:px-5 bg-white/80 backdrop-blur border-b border-slate-200 ${isAdmin ? "" : "md:hidden"}`}>
                         <IconButton
                             icon={SidebarIcon}
                             className="md:hidden"
@@ -156,7 +158,7 @@ const Layout = () => {
                     </div>
                 </main>
             </div>
-            <NewDocumentDialog open={newDocOpen} onClose={() => setNewDocOpen(false)} />
+            <NewDocumentDialog {...newDocument} onClose={() => setNewDocument({ open: false, file: null })} />
         </AppShellContext.Provider>
     );
 };

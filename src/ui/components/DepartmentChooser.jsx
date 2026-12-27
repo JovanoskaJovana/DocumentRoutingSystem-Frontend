@@ -1,55 +1,26 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Building2, Loader2, Route } from "lucide-react";
+import { ChevronDown, Loader2 } from "lucide-react";
+import Button from "./Button";
 import { LoadError, Loading } from "./Feedback";
 import documentRepository from "../../repository/documentRepository";
 import useAiSuggestion from "../../hooks/documentHooks/useAiSuggestion";
 
-const CHOOSE = "Choose the department that should approve this document.";
-
-const noticeFor = (suggestion, suggestedDepartment) => {
-    if (suggestion.status === "CHECKING") return { title: "One moment…", text: "Looking for the right department." };
-    if (suggestion.status === "WAITING") {
-        return { title: "AI is reading the document…", text: "This takes a few seconds. Then you can confirm or choose the department.", waiting: true };
-    }
-    if (suggestedDepartment) {
-        return {
-            title: `Suggested department: ${suggestedDepartment.name}`,
-            text: suggestion.message,
-            hint: "Click it to confirm, or choose another one.",
-        };
-    }
-    if (suggestion.status === "READY" && !suggestion.departmentKey) {
-        return { title: "Please choose the department", text: suggestion.message, warning: true };
-    }
-    return { title: "Automatic routing didn't find a match", text: CHOOSE, warning: true };
-};
-
-// One box that changes. It is orange only when the person has to decide without help.
-const ManualRoutingNotice = ({ suggestion, suggestedDepartment }) => {
-    const { title, text, hint, waiting, warning } = noticeFor(suggestion, suggestedDepartment);
-    const Icon = warning ? AlertTriangle : waiting ? Loader2 : Route;
-    return (
-        <div
-            aria-live="polite"
-            className={`flex gap-3 p-3.5 rounded-xl transition-colors ${warning ? "bg-orange-50 text-orange-800" : "bg-indigo-50 text-indigo-800"}`}
-        >
-            <Icon size={20} className={`shrink-0 ${waiting ? "animate-spin" : ""}`} aria-hidden="true" />
-            <div className="min-w-0 break-words">
-                <p className="font-semibold">{title}</p>
-                <p className="text-[13px] text-slate-600">{text}</p>
-                {hint && <p className="text-[13px] text-slate-600">{hint}</p>}
-            </div>
-        </div>
-    );
-};
+const Box = ({ children, ...props }) => (
+    <div className="p-[18px] rounded-lg bg-tint border border-indigo-100" {...props}>
+        {children}
+    </div>
+);
 
 // The departments for a document that our rules could not route, with the AI's suggestion if there is one.
-const DepartmentChooser = ({ documentId, onRouted, onBusyChange }) => {
+// `justUploaded`: the AI may still be reading the document, so wait for it a few seconds.
+const DepartmentChooser = ({ documentId, onRouted, onBusyChange, justUploaded = false }) => {
     const [departments, setDepartments] = useState(null);
     const [loadError, setLoadError] = useState(null);
     const [routing, setRouting] = useState(false);
     const [error, setError] = useState(null);
-    const suggestion = useAiSuggestion(documentId, true);
+    const [picked, setPicked] = useState(""); // key of the department in the list
+    const [listOpen, setListOpen] = useState(false);
+    const suggestion = useAiSuggestion(documentId, justUploaded);
 
     const load = useCallback(async () => {
         setLoadError(null);
@@ -80,41 +51,68 @@ const DepartmentChooser = ({ documentId, onRouted, onBusyChange }) => {
     };
 
     // The departments appear after the AI has answered. The hook gives up after 10 seconds, so nobody is locked out.
-    if (suggestion.status === "CHECKING" || suggestion.status === "WAITING") return <ManualRoutingNotice suggestion={suggestion} />;
-    if (loadError) return <LoadError compact error={loadError} what="the departments" onRetry={load} />;
-    if (!departments) return <Loading />;
-    if (departments.length === 0) return <p className="text-slate-500">No departments are available. Ask your admin to add one.</p>;
+    if (suggestion.status === "CHECKING") return <Box><Loading compact /></Box>;
+    if (suggestion.status === "WAITING") {
+        return (
+            <Box role="status">
+                <p className="flex items-center gap-2.5 font-semibold">
+                    <Loader2 size={18} className="shrink-0 animate-spin text-indigo-700" aria-hidden="true" />
+                    AI is reading the document…
+                </p>
+                <p className="mt-0.5 text-soft">This takes a few seconds. Then you can confirm or choose the department.</p>
+            </Box>
+        );
+    }
+    if (loadError) return <Box><LoadError compact className="!p-0" error={loadError} what="the departments" onRetry={load} /></Box>;
+    if (!departments) return <Box><Loading compact /></Box>;
+    if (departments.length === 0) return <Box><p>No departments are available. Ask your admin to add one.</p></Box>;
 
-    const suggestedDepartment = suggestion.departmentKey
-        ? departments.find((department) => department.key === suggestion.departmentKey)
-        : undefined;
+    const suggested = departments.find((department) => department.key === suggestion.departmentKey);
+    const choosing = listOpen || !suggested;
+    const chosen = departments.find((department) => department.key === picked);
 
     return (
-        <>
-            <ManualRoutingNotice suggestion={suggestion} suggestedDepartment={suggestedDepartment} />
-            <div className="grid grid-cols-2 gap-2">
-                {departments.map((department) => (
-                    <button
-                        key={department.id ?? department.key}
-                        type="button"
-                        disabled={routing}
-                        onClick={() => choose(department)}
-                        className={`flex items-center gap-2.5 p-2.5 rounded-[10px] border text-left font-medium transition-colors hover:border-indigo-500 hover:bg-indigo-50 disabled:opacity-60 ${
-                            department === suggestedDepartment ? "border-indigo-500 bg-indigo-50" : "border-slate-200"
-                        }`}
-                    >
-                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-slate-100 text-slate-500">
-                            <Building2 size={16} />
-                        </span>
-                        {department.name}
-                        {department === suggestedDepartment && (
-                            <span className="ml-auto text-xs font-semibold text-indigo-700">Suggested by AI</span>
-                        )}
-                    </button>
-                ))}
+        <Box>
+            <h3 className="text-base font-semibold">{suggested ? `Send it to ${suggested.name}?` : "Choose the department"}</h3>
+            <p className="mt-0.5 text-soft break-words">{suggestion.message ?? "No department was found automatically. Who should review this document?"}</p>
+            <div className="flex flex-wrap gap-2.5 mt-3.5">
+                {choosing ? (
+                    <>
+                        {/* The browser's own arrow can't be moved away from the edge, so we draw one. */}
+                        <div className="relative flex-1 min-w-[180px]">
+                            <select
+                                aria-label="Department"
+                                value={picked}
+                                disabled={routing}
+                                onChange={(e) => setPicked(e.target.value)}
+                                className="w-full h-10 pl-3.5 pr-11 rounded-lg border border-slate-300 bg-white appearance-none"
+                            >
+                                <option value="">Choose a department</option>
+                                {departments.map((department) => (
+                                    <option key={department.key} value={department.key}>
+                                        {department.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown size={18} className="absolute right-4 top-1/2 -translate-y-1/2 text-soft pointer-events-none" aria-hidden="true" />
+                        </div>
+                        <Button size="lg" variant="primary" disabled={!chosen} loading={routing} onClick={() => choose(chosen)}>
+                            Send
+                        </Button>
+                    </>
+                ) : (
+                    <>
+                        <Button size="lg" variant="primary" loading={routing} onClick={() => choose(suggested)}>
+                            Send to {suggested.name}
+                        </Button>
+                        <Button size="lg" disabled={routing} onClick={() => setListOpen(true)}>
+                            Another department
+                        </Button>
+                    </>
+                )}
             </div>
-            {error && <p className="text-[12.5px] text-rose-700">{error}</p>}
-        </>
+            {error && <p role="alert" className="mt-2.5 text-rose-800">{error}</p>}
+        </Box>
     );
 };
 

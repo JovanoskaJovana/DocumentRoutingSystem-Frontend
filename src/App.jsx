@@ -1,5 +1,5 @@
 import './App.css'
-import {BrowserRouter, Routes, Route, Navigate, Outlet, useParams} from "react-router";
+import {BrowserRouter, Routes, Route, Navigate, Outlet} from "react-router";
 import { ToastContainer } from "react-toastify";
 import Login from './ui/Login/Login.jsx';
 import Layout from './ui/Layout/Layout.jsx';
@@ -10,9 +10,10 @@ import EmployeeList from './ui/AdminComponents/EmployeeComponent/EmployeeList.js
 import DepartmentDocumentsList from './ui/AdminComponents/DepartmentDocumentsComponent/DepartmenDocumentsList.jsx';
 import KeywordSuggestions from './ui/AdminComponents/KeywordSuggestions.jsx';
 import HomePage from './ui/pages/Home/HomePage.jsx';
-import InboxPage from './ui/pages/Inbox/InboxPage.jsx';
-import DocumentsPage from './ui/pages/Documents/DocumentsPage.jsx';
-import DocumentPage from './ui/pages/Document/DocumentPage.jsx';
+import ToApprovePage from './ui/pages/Documents/ToApprovePage.jsx';
+import MyDocumentsPage from './ui/pages/Documents/MyDocumentsPage.jsx';
+import DepartmentDocumentsPage from './ui/pages/Documents/DepartmentDocumentsPage.jsx';
+import DocumentLink from './ui/pages/Documents/DocumentLink.jsx';
 import useAuth from './hooks/useAuth';
 
 // Admins have their own start page.
@@ -28,12 +29,6 @@ const ApproverRoute = () => {
     return canApprove ? <Outlet /> : <Navigate to="/" replace />;
 };
 
-// Old per-document pages now live as tabs on the document page.
-const DocumentRedirect = ({ query }) => {
-    const { documentId } = useParams();
-    return <Navigate to={`/documents/${documentId}?${query}`} replace />;
-};
-
 const App = () => {
     return (
         <BrowserRouter>
@@ -44,25 +39,20 @@ const App = () => {
                     <Route path="/" element={<Layout />}>
                         <Route index element={<Home />} />
                         <Route element={<ApproverRoute />}>
-                            <Route path="to-approve" element={<InboxPage />} />
+                            <Route path="to-approve/:documentId?" element={<ToApprovePage />} />
                         </Route>
-                        <Route path="my-documents" element={<DocumentsPage key="uploads" list="uploads" />} />
-                        <Route path="department-documents" element={<DocumentsPage key="department" list="department" />} />
-                        <Route path="downloads" element={<DocumentsPage key="downloads" list="downloads" />} />
-                        <Route path="documents/:documentId" element={<DocumentPage />} />
+                        <Route path="my-documents/:documentId?" element={<MyDocumentsPage />} />
+                        <Route path="department-documents/:documentId?" element={<DepartmentDocumentsPage />} />
 
-                        {/* Redirects from the previous navigation */}
+                        {/* Links from the previous navigation */}
+                        <Route path="documents/:documentId/*" element={<DocumentLink />} />
                         <Route path="inbox" element={<Navigate to="/to-approve" replace />} />
                         <Route path="approvals" element={<Navigate to="/to-approve" replace />} />
                         <Route path="documents" element={<Navigate to="/my-documents" replace />} />
-                        <Route path="history" element={<Navigate to="/to-approve?tab=reviewed" replace />} />
                         <Route path="uploads" element={<Navigate to="/my-documents" replace />} />
-                        <Route path="upload" element={<Navigate to="/my-documents?new=1" replace />} />
+                        <Route path="upload" element={<Navigate to="/?new=1" replace />} />
+                        <Route path="history" element={<Navigate to="/department-documents" replace />} />
                         <Route path="department" element={<Navigate to="/department-documents" replace />} />
-                        <Route path="documents/:documentId/actions" element={<DocumentRedirect query="tab=activity" />} />
-                        <Route path="documents/:documentId/versions" element={<DocumentRedirect query="tab=versions" />} />
-                        <Route path="documents/:documentId/downloads" element={<DocumentRedirect query="tab=downloads" />} />
-                        <Route path="documents/:documentId/edit" element={<DocumentRedirect query="edit=1" />} />
 
                         <Route element={<AdminRoute />}>
                             <Route path="suggestions" element={<KeywordSuggestions />} />

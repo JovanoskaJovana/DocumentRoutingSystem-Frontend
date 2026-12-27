@@ -14,13 +14,12 @@ export const LoadError = ({ error, onRetry, what = "this list", compact = false,
 
     if (compact) {
         return (
-            <div role="alert" className={`flex items-center gap-3 px-[18px] py-4 border-t border-slate-100 ${className}`}>
-                <Icon size={18} className="shrink-0 text-rose-500" />
-                <p className="flex-1 text-[13.5px] text-slate-600">
-                    <b className="font-semibold text-slate-900">Failed to load {what}.</b> {failureReason(error)}
-                </p>
+            <div role="alert" className={`flex flex-col items-center px-4 py-4 text-center ${className}`}>
+                <Icon size={20} className="mb-1.5 text-rose-500" />
+                <p className="font-semibold">Failed to load {what}</p>
+                <p className="text-[13px] text-soft">{failureReason(error)}</p>
                 {onRetry && (
-                    <Button size="sm" icon={RefreshCw} onClick={onRetry}>
+                    <Button size="sm" icon={RefreshCw} className="mt-3" onClick={onRetry}>
                         Retry
                     </Button>
                 )}
@@ -53,7 +52,7 @@ export const Loading = ({ label = "Loading…", compact = false, className = "" 
     }, []);
 
     return (
-        <div role="status" aria-live="polite" className={`flex items-center justify-center gap-2.5 text-slate-500 ${compact ? "py-5 border-t border-slate-100" : "py-14"} ${className}`}>
+        <div role="status" aria-live="polite" className={`flex items-center justify-center gap-2.5 text-slate-500 ${compact ? "py-5" : "py-14"} ${className}`}>
             <Loader2 size={compact ? 18 : 22} className="animate-spin text-indigo-600" />
             <span className="text-[13.5px]">{slow ? "Still waiting for the server…" : label}</span>
         </div>

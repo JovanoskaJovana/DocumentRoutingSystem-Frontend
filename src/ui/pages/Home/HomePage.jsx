@@ -1,171 +1,272 @@
-import { useId } from "react";
 import { Link } from "react-router";
-import { CheckCircle2, Plus, Upload } from "lucide-react";
+import { ArrowRight, Folder, Inbox, Plus, Send } from "lucide-react";
 import Avatar from "../../components/Avatar";
 import Button from "../../components/Button";
-import { EmptyState, LoadError, Loading } from "../../components/Feedback";
+import { LoadError, Loading } from "../../components/Feedback";
+import StatusBadge, { Tag } from "../../components/StatusBadge";
+import FileDrop from "../../NewDocument/FileDrop";
+import Steps from "../../NewDocument/Steps";
 import useAuth from "../../../hooks/useAuth";
-import useDocumentInbox from "../../../hooks/documentHooks/useDocumentInbox";
-import useDocumentUploads from "../../../hooks/documentHooks/useDocumentUploads";
-import useAutoRefresh from "../../../hooks/useAutoRefresh";
-import useDocumentsChanged from "../../../hooks/useDocumentsChanged";
+import { useDepartmentList, useMyOpenDocuments, useToApprove } from "../../../hooks/documentHooks/useDocumentList";
+import useUpdates from "../../../hooks/documentHooks/useUpdates";
+import useKeepFresh from "../../../hooks/useKeepFresh";
+import useMediaQuery from "../../../hooks/useMediaQuery";
+import useRowsThatFit from "../../../hooks/useRowsThatFit";
 import { useAppShell } from "../../../contexts/appShellContext";
-import { STATUS, waitingTime } from "../../../utils/documents";
+import { age, STATUS } from "../../../utils/documents";
 
-const LIST_SIZE = 50;
+const ROWS = 3;
+const UPDATES = 12; // at most; only as many as fit are shown
+const UPDATE_HEIGHT = 52;
 
 const greeting = () => {
     const hour = new Date().getHours();
     return hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 };
 
-// "—" means "we don't know". A 0 would say "nothing is waiting".
-const NumberTile = ({ source, value, one, many, color }) => (
-    <div className={`px-5 py-4 rounded-[14px] ${color}`}>
-        <p className="text-[32px] leading-tight font-bold">{source.data ? value : "—"}</p>
-        <p className="mt-0.5 text-[15px] font-medium">{source.data && value === 1 ? one : many}</p>
-    </div>
+const today = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+
+const colors = {
+    violet: { icon: "bg-[#E8E8FC] text-indigo-700", number: "text-indigo-700" },
+    orange: { icon: "bg-peach text-peach-ink", number: "text-peach-ink" },
+    green: { icon: "bg-[#DDF1EC] text-teal-800", number: "text-teal-800" },
+};
+
+const panel = "flex flex-col bg-white border border-line rounded-xl overflow-hidden";
+const columnTitles = "bg-[#FAFBFC] border-y border-line text-[13px] font-semibold text-soft";
+
+// The first sentence of the page: what is there to do.
+const summary = (toApprove, mine) => {
+    const waiting = toApprove.total === 1 ? "1 document is waiting for you" : `${toApprove.total} documents are waiting for you`;
+    const needDepartment = mine.content.some((doc) => doc.documentStatus === STATUS.FAILED_ROUTING);
+    if (toApprove.loaded && toApprove.total > 0) return `${waiting}.`;
+    if (mine.loaded && needDepartment) return "Some of your documents need a department.";
+    return null;
+};
+
+// One tile answers one question: a number, and the few documents that matter most. The list has the rest.
+const Tile = ({ to, icon: Icon, color, title, meaning, factTitle, list, documents, detail, fact, empty }) => (
+    <section aria-label={title} className={panel}>
+        <header className="flex items-center gap-3 h-[76px] px-5">
+            <span className={`grid place-items-center w-10 h-10 shrink-0 rounded-[10px] ${colors[color].icon}`}>
+                <Icon size={21} strokeWidth={1.8} aria-hidden="true" />
+            </span>
+            <div className="flex-1 min-w-0">
+                <h2 className="text-[17px] font-semibold leading-snug">{title}</h2>
+                <p className="text-[13px] text-soft">{meaning}</p>
+            </div>
+            {/* "—" means "we don't know". A 0 would say "nothing is waiting". */}
+            <b className={`text-[30px] leading-none font-bold tabular-nums ${colors[color].number}`}>{list.loaded ? list.total : "—"}</b>
+        </header>
+        <div className={`flex justify-between px-5 py-1.5 ${columnTitles}`} aria-hidden="true">
+            <span>Document</span>
+            <span>{factTitle}</span>
+        </div>
+        {/* A message stands in the middle of the space that the rows leave empty. */}
+        <div className={`flex-1 min-h-[180px] ${documents.length && list.loaded ? "" : "grid place-content-center"}`}>
+            {list.error && !list.loaded ? (
+                <LoadError compact error={list.error} what="this list" onRetry={list.refresh} />
+            ) : !list.loaded ? (
+                <Loading compact />
+            ) : documents.length === 0 ? (
+                <p className="px-5 text-center text-soft">{empty}</p>
+            ) : (
+                <ul>
+                    {documents.map((doc) => (
+                        <li key={doc.documentId} className="border-b border-line last:border-0">
+                            <Link to={`${to}/${doc.documentId}`} className="flex items-center justify-between gap-4 h-[59px] px-5 transition-colors hover:bg-canvas focus-visible:ring-inset">
+                                <span className="min-w-0">
+                                    <span className="block truncate font-semibold">{doc.title}</span>
+                                    <span className="block truncate text-[13px] text-soft">{detail(doc)}</span>
+                                </span>
+                                <span className="shrink-0 text-[13px] text-soft">{fact(doc)}</span>
+                            </Link>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+        <Link
+            to={to}
+            aria-label={`View all: ${title}`}
+            className="flex items-center justify-between h-11 px-5 border-t border-line font-semibold text-indigo-700 transition-colors hover:bg-tint focus-visible:ring-inset"
+        >
+            View all
+            <ArrowRight size={17} aria-hidden="true" />
+        </Link>
+    </section>
 );
 
-// The list scrolls inside the panel, the page doesn't.
-const Panel = ({ title, source, what, empty, children }) => {
-    const id = useId();
-    // Shown in the middle of the panel when there is no list to show.
-    const message = source.loading ? <Loading /> : source.error ? <LoadError error={source.error} what={what} onRetry={source.refresh} /> : empty;
+const HAPPENED = {
+    APPROVED: { tone: "green", text: () => "Approved" },
+    REJECTED: { tone: "red", text: () => "Rejected" },
+    EDITED: { tone: "violet", text: (update) => `New version ${update.versionNumber}` },
+};
+
+// On a phone a row has two lines. On a bigger screen the same parts stand in columns.
+const updateColumns = "md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1.5fr)_130px_90px] md:gap-4";
+
+// What other people did while this person was away.
+// The panel takes the height that the window leaves, never less than four rows. It doesn't depend on the updates,
+// so the page doesn't jump when they arrive or fail.
+const RecentUpdates = ({ updates, error, refresh, className = "" }) => {
+    const [space, fitting] = useRowsThatFit(UPDATE_HEIGHT, 4);
+    const phone = !useMediaQuery("(min-width: 768px)");
     return (
-        <section aria-labelledby={id} className="flex flex-col min-h-0 overflow-hidden bg-white border border-indigo-100 rounded-[14px]">
-            <h2 id={id} className="px-5 py-[18px] text-[17px] font-semibold">
-                {title}
-            </h2>
-            <div tabIndex={0} role="region" aria-labelledby={id} className="flex flex-col flex-1 min-h-0 max-md:max-h-[420px] overflow-y-auto focus-visible:ring-inset">
-                {message ? <div className="m-auto">{message}</div> : children}
+        <section aria-labelledby="updates" className={`${panel} ${className}`}>
+            <header className="flex flex-col justify-center shrink-0 h-[76px] px-5">
+                <h2 id="updates" className="text-[17px] font-semibold">
+                    Recent updates
+                </h2>
+                <p className="text-[13px] text-soft">Decisions and new versions from other people</p>
+            </header>
+            <div className={`max-md:hidden px-5 py-1.5 ${columnTitles} ${updateColumns}`} aria-hidden="true">
+                <span>Person</span>
+                <span>Document</span>
+                <span>Status</span>
+                <span className="text-right">When</span>
+            </div>
+            <div ref={space} className={`relative flex-1 min-h-[208px] max-md:border-t border-line ${updates?.length ? "" : "grid place-content-center"}`}>
+                {!updates && !error ? (
+                    <Loading compact />
+                ) : !updates ? (
+                    <LoadError compact error={error} what="the updates" onRetry={refresh} />
+                ) : updates.length === 0 ? (
+                    <p className="px-5 text-center text-soft">Decisions and changes by other people will be listed here.</p>
+                ) : (
+                    <ul className="md:absolute md:inset-0 flex flex-col">
+                        {updates.slice(0, phone ? ROWS : fitting).map((update) => {
+                            const name = `${update.employeeFirstName} ${update.employeeLastName}`;
+                            const happened = HAPPENED[update.actionType];
+                            return (
+                                <li key={update.actionId} className="flex-1 md:max-h-[60px] border-b border-line last:border-0">
+                                    <Link
+                                        to={`/documents/${update.documentId}`}
+                                        className={`flex flex-wrap items-center gap-x-3 gap-y-1 h-full px-5 max-md:py-3 transition-colors hover:bg-canvas focus-visible:ring-inset ${updateColumns}`}
+                                    >
+                                        <span className="flex items-center gap-3 min-w-0 max-md:flex-1">
+                                            <Avatar name={name} size="md" />
+                                            <span className="truncate">{name}</span>
+                                        </span>
+                                        <span className="truncate font-semibold max-md:order-3 max-md:basis-full">{update.title}</span>
+                                        <span>{happened && <Tag tone={happened.tone}>{happened.text(update)}</Tag>}</span>
+                                        <span className="text-[13px] text-soft md:text-right">{age(update.dateTime).label}</span>
+                                    </Link>
+                                </li>
+                            );
+                        })}
+                    </ul>
+                )}
             </div>
         </section>
     );
 };
 
-const Row = ({ badge, title, detail, action, highlight = false }) => (
-    <li className={`flex items-center justify-between gap-4 min-h-[68px] px-5 py-3 border-t border-slate-100 ${highlight ? "bg-[#F6E7DB]" : ""}`}>
-        <div className="flex items-center gap-3.5 min-w-0">
-            {badge}
-            <div className="min-w-0">
-                <p className="truncate text-[15px] font-semibold">{title}</p>
-                <p className={`truncate text-sm ${highlight ? "font-medium text-orange-800" : "text-slate-600"}`}>{detail}</p>
-            </div>
+// Sending starts right here: the PDF is step 1, and the dialog continues with step 2.
+const NewDocumentPanel = ({ onFile, className = "" }) => (
+    <section aria-labelledby="new-document" className={`${panel} ${className}`}>
+        <header className="flex flex-col justify-center shrink-0 h-[77px] px-5 border-b border-line">
+            <h2 id="new-document" className="text-[17px] font-semibold">
+                Upload a document
+            </h2>
+            <p className="text-[13px] text-soft">Send a PDF for approval in three steps</p>
+        </header>
+        <div className="flex flex-col flex-1 gap-4 p-5">
+            <Steps current={1} />
+            <FileDrop className="flex-1" onFile={onFile} />
         </div>
-        {action}
-    </li>
+    </section>
 );
 
-const ToApproveRow = ({ doc }) => {
-    const waiting = waitingTime(doc.uploadedDateTime);
-    return (
-        <Row
-            badge={<Avatar name={doc.uploadedByEmployee} size="lg" />}
-            title={doc.title}
-            detail={
-                <>
-                    {doc.uploadedByEmployee}
-                    {waiting && <>, <span className={waiting.long ? "font-semibold text-amber-700" : ""}>{waiting.label}</span></>}
-                </>
-            }
-            action={
-                <Button as={Link} size="lg" to={`/to-approve?doc=${doc.documentId}`} aria-label={`Review ${doc.title}`}>
-                    Review
-                </Button>
-            }
-        />
-    );
-};
+const names = ([first, ...others]) => (others.length ? `${first} and ${others.length} more` : first);
 
-const MyDocumentRow = ({ doc }) => {
-    if (doc.documentStatus === STATUS.FAILED_ROUTING) {
-        return (
-            <Row
-                highlight
-                badge={<span aria-hidden="true" className="grid place-items-center w-[38px] h-[38px] shrink-0 rounded-full bg-white text-orange-800 text-lg font-bold">!</span>}
-                title={doc.title}
-                detail="Needs a department"
-                action={
-                    <Button as={Link} size="lg" variant="primary" to={`/documents/${doc.documentId}`} aria-label={`Choose a department for ${doc.title}`}>
-                        Choose
-                    </Button>
-                }
-            />
-        );
-    }
-    const [first, ...others] = doc.routedToEmployees ?? [];
-    return (
-        <Row
-            badge={<Avatar name={first} size="lg" />}
-            title={doc.title}
-            detail={first ? `Waiting for ${first}${others.length ? ` and ${others.length} more` : ""}` : "In review"}
-            action={
-                <Button as={Link} size="lg" to={`/documents/${doc.documentId}`} aria-label={`Open ${doc.title}`}>
-                    Open
-                </Button>
-            }
-        />
-    );
+const myDetail = (doc) => {
+    if (doc.documentStatus === STATUS.FAILED_ROUTING) return `Uploaded ${age(doc.uploadedDateTime).sentence}`;
+    return doc.routedToEmployees?.length ? `Waiting for ${names(doc.routedToEmployees)}` : "Nobody in the department can approve it";
 };
 
 const HomePage = () => {
     const { user } = useAuth();
     const { canApprove, openNewDocument } = useAppShell();
+    const toApprove = useToApprove(canApprove);
+    const mine = useMyOpenDocuments(ROWS);
+    const department = useDepartmentList(20);
+    const updates = useUpdates(UPDATES);
+    useKeepFresh(toApprove, mine, department, updates);
 
-    // Regular employees can't approve, so we don't ask for their inbox.
-    const inbox = useDocumentInbox(0, LIST_SIZE, canApprove);
-    const uploads = useDocumentUploads(0, LIST_SIZE);
-    useDocumentsChanged(() => {
-        inbox.refresh();
-        uploads.refresh();
-    });
-    useAutoRefresh(() => {
-        inbox.refresh({ silent: true });
-        uploads.refresh({ silent: true });
-    });
-
-    const needDepartment = uploads.content.filter((d) => d.documentStatus === STATUS.FAILED_ROUTING);
-    const inReview = uploads.content.filter((d) => d.documentStatus === STATUS.ROUTED);
-    const inProgress = [...needDepartment, ...inReview]; // what needs the person comes first
+    // What waits for this person is already in "To approve", so it isn't repeated here.
+    const waitingIds = new Set(toApprove.content.map((doc) => doc.documentId));
+    const forOthers = department.content.filter((doc) => !waitingIds.has(doc.documentId));
+    const toDo = summary(toApprove, mine);
 
     return (
-        <div className="flex flex-col gap-6 md:h-full px-5 lg:px-10 py-8">
-            <h1 className="text-[28px] leading-tight font-bold tracking-tight">
-                {greeting()}, {user?.firstName ?? "there"}
-            </h1>
+        <div className="page flex flex-col min-h-full max-w-[1800px] mx-auto">
+            <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-6">
+                <div>
+                    <h1 className="text-[28px] leading-tight font-bold tracking-tight">
+                        {greeting()}, {user?.firstName ?? "there"}
+                    </h1>
+                    <p className="text-soft">
+                        {today()}
+                        {toDo && <>. <b className="font-semibold text-ink">{toDo}</b></>}
+                    </p>
+                </div>
+                {/* On a wide screen the panel below does this. */}
+                <Button size="lg" variant="primary" icon={Plus} className="min-[1240px]:hidden" onClick={() => openNewDocument()}>
+                    Upload a document
+                </Button>
+            </header>
 
-            <div className={`grid gap-4 ${canApprove ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
-                {canApprove && <NumberTile source={inbox} value={inbox.totalElements} one="waits for your approval" many="wait for your approval" color="bg-indigo-100 text-indigo-900" />}
-                <NumberTile source={uploads} value={needDepartment.length} one="needs a department" many="need a department" color="bg-[#F6E7DB] text-orange-900" />
-                <NumberTile source={uploads} value={inReview.length} one="of yours is in review" many="of yours are in review" color="bg-[#D5ECE8] text-teal-900" />
+            <div className={`grid gap-5 ${canApprove ? "min-[1240px]:grid-cols-3" : "min-[900px]:grid-cols-2"}`}>
+                {canApprove && (
+                    <Tile
+                        to="/to-approve"
+                        icon={Inbox}
+                        color="violet"
+                        title="To approve"
+                        meaning="waiting for you"
+                        factTitle="Sent"
+                        list={toApprove}
+                        documents={toApprove.content.slice(0, ROWS)}
+                        detail={(doc) => `From ${doc.uploadedByEmployee}`}
+                        fact={(doc) => {
+                            const { label, sentence, long } = age(doc.uploadedDateTime);
+                            return long ? <Tag tone="orange">{sentence}</Tag> : label === "Today" || label === "Yesterday" ? label : sentence;
+                        }}
+                        empty="Nothing to approve"
+                    />
+                )}
+                <Tile
+                    to="/my-documents"
+                    icon={Send}
+                    color="orange"
+                    title="My documents"
+                    meaning="in progress"
+                    factTitle="Status"
+                    list={mine}
+                    documents={mine.content.slice(0, ROWS)}
+                    detail={myDetail}
+                    fact={(doc) => <StatusBadge document={doc} />}
+                    empty="Nothing in progress"
+                />
+                <Tile
+                    to="/department-documents"
+                    icon={Folder}
+                    color="green"
+                    title="Department documents"
+                    meaning="in total"
+                    factTitle="Status"
+                    list={department}
+                    documents={forOthers.slice(0, ROWS)}
+                    detail={(doc) => `From ${doc.uploadedByEmployee}, ${age(doc.uploadedDateTime).sentence}`}
+                    fact={(doc) => <StatusBadge document={doc} />}
+                    empty={department.total > 0 ? "They are all waiting for you" : "No documents yet"}
+                />
             </div>
 
-            <div className={`grid gap-5 md:flex-1 md:min-h-0 md:auto-rows-[minmax(0,1fr)] ${canApprove ? "lg:grid-cols-2" : ""}`}>
-                {canApprove && (
-                    <Panel
-                        title="To approve"
-                        source={inbox}
-                        what="the documents to approve"
-                        empty={inbox.content.length === 0 ? <EmptyState icon={CheckCircle2} title="Nothing to approve">New documents will show up here.</EmptyState> : null}
-                    >
-                        <ul>{inbox.content.map((doc) => <ToApproveRow key={doc.documentId} doc={doc} />)}</ul>
-                    </Panel>
-                )}
-                <Panel
-                    title="My documents in progress"
-                    source={uploads}
-                    what="your documents"
-                    empty={
-                        inProgress.length === 0 ? (
-                            <EmptyState icon={Upload} title="Nothing in progress" action={<Button size="lg" icon={Plus} onClick={openNewDocument}>New document</Button>}>
-                                Documents you send stay here until someone decides.
-                            </EmptyState>
-                        ) : null
-                    }
-                >
-                    <ul>{inProgress.map((doc) => <MyDocumentRow key={doc.documentId} doc={doc} />)}</ul>
-                </Panel>
+            <div className={`grid flex-1 gap-5 mt-5 ${canApprove ? "min-[1240px]:grid-cols-3" : "min-[1240px]:grid-cols-2"}`}>
+                <RecentUpdates {...updates} className={canApprove ? "min-[1240px]:col-span-2" : ""} />
+                <NewDocumentPanel onFile={openNewDocument} className="max-[1239px]:hidden" />
             </div>
         </div>
     );

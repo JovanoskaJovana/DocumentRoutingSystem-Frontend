@@ -27,6 +27,7 @@ const useDocumentPage = (fetchPage, page, size, enabled = true) => {
             // A newer request has started, so this answer may already be old.
             if (request !== lastRequest.current) return;
             setState({ data, loading: false, error: null });
+            return data;
         } catch (error) {
             console.error("Failed to fetch documents", error);
             if (request !== lastRequest.current) return;

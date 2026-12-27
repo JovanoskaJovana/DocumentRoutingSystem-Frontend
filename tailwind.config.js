@@ -13,8 +13,15 @@ export default {
         'gold-light': '#F08A3F',
         'gold-muted': '#C87A47',
         // redesign
-        canvas: '#F4F4FE',
-        sidebar: '#E0E3FC',
+        canvas: '#F5F5FA',
+        sidebar: '#FFFFFF',
+        ink: '#15192B',
+        soft: '#565C70',
+        line: '#DFE2E8',
+        tint: '#ECECFB',
+        desk: '#E9EBEF',
+        peach: '#FBEBDD',
+        'peach-ink': '#8F4A0B',
       },
       boxShadow: {
         card: '0 1px 2px rgba(15,23,42,.05)',

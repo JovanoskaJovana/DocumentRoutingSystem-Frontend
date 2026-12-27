@@ -31,10 +31,6 @@ const documentRepository = {
         const { data } = await axiosInstance.get("/documents/routedToMe/inbox", { params: { page, size }});
         return data;
     },
-    getRoutedToEmployeeHistory: async (page = 0, size = 10) => {
-        const { data } = await axiosInstance.get("/documents/routedToMe/history", { params: { page, size }});
-        return data;
-    },
     getRoutedToEmployeeDepartment: async (page = 0, size = 10) => {
         const { data } = await axiosInstance.get("/documents/routedToMyDepartment", { params: { page, size }});
         return data;
@@ -43,8 +39,12 @@ const documentRepository = {
         const { data } = await axiosInstance.get(`/documents/${documentId}`);
         return data;
     },
-    getUploadedByEmployee: async (page = 0, size = 10) => {
-        const { data } = await axiosInstance.get("/documents/uploadedDocuments", { params: { page, size }});
+    getMyDocuments: async (page, size, statuses) => {
+        const { data } = await axiosInstance.get("/documents/uploadedDocuments", { params: { page, size, status: statuses.join(",") }});
+        return data;
+    },
+    getUpdates: async (limit) => {
+        const { data } = await axiosInstance.get("/documents/updates", { params: { limit }});
         return data;
     },
     getmanualRouteDocumentDepartments: async (documentId) => {
