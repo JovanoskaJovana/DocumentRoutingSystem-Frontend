@@ -1,6 +1,7 @@
 import DocumentsWorkspace from "./DocumentsWorkspace";
 import StatusBadge from "../../components/StatusBadge";
-import { useMyCompletedDocuments, useMyOpenDocuments, useToApprove } from "../../../hooks/documentHooks/useDocumentList";
+import { useMyFilteredDocuments, useToApprove } from "../../../hooks/documentHooks/useDocumentList";
+import useListFilter from "../../../hooks/useListFilter";
 import useKeepFresh from "../../../hooks/useKeepFresh";
 import { useAppShell } from "../../../contexts/appShellContext";
 import { age, STATUS } from "../../../utils/documents";
@@ -13,23 +14,34 @@ const describe = (doc) => ({
 
 const needsDepartment = (doc) => doc.documentStatus === STATUS.FAILED_ROUTING;
 
+const FILTERS = [
+    { value: "all", label: "All" },
+    { value: "action", label: "Action needed" },
+    { value: "review", label: "In review" },
+    { value: "completed", label: "Completed" },
+];
+
 const MyDocumentsPage = () => {
     const { canApprove } = useAppShell();
-    const open = useMyOpenDocuments();
-    const completed = useMyCompletedDocuments();
+    const filter = useListFilter(FILTERS);
+    const { open, completed } = useMyFilteredDocuments(filter);
     const toApprove = useToApprove(canApprove);
     useKeepFresh(open, completed, toApprove);
+
+    const groups = [
+        { show: "action", label: "Action needed", list: open, only: needsDepartment },
+        { show: "review", label: "In review", list: open, only: (doc) => !needsDepartment(doc) },
+        { show: "completed", label: "Completed", list: completed },
+    ];
 
     return (
         <DocumentsWorkspace
             title="My documents"
             subtitle="Sent by you"
             basePath="/my-documents"
-            groups={[
-                { label: "Action needed", list: open, only: needsDepartment },
-                { label: "In review", list: open, only: (doc) => !needsDepartment(doc) },
-                { label: "Completed", list: completed },
-            ]}
+            groups={groups.filter(({ show }) => filter.show === "all" || filter.show === show)}
+            filter={filter}
+            searchPlaceholder="Search by title"
             toApprove={toApprove}
             describe={describe}
             emptyTitle="No documents yet"

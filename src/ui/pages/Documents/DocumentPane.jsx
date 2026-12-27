@@ -69,7 +69,7 @@ const BarButton = ({ icon: Icon, label, hint = label, busy, className = "", ...p
     </button>
 );
 
-const DocumentPane = ({ documentId, basePath, waitsForMe, onDecided, historyOpen, onToggleHistory, fullscreen }) => {
+const DocumentPane = ({ documentId, basePath, query, waitsForMe, onDecided, historyOpen, onToggleHistory, fullscreen }) => {
     const { user } = useAuth();
     const { document: doc, error, refresh } = useDocument(documentId);
     const versions = useDocumentVersions(documentId, 0, 50);
@@ -92,7 +92,7 @@ const DocumentPane = ({ documentId, basePath, waitsForMe, onDecided, historyOpen
     if (!doc) {
         return (
             <section className={frame}>
-                <Link to={basePath} className="md:hidden inline-flex items-center gap-1 px-4 h-12 font-semibold text-indigo-700">
+                <Link to={basePath + query} className="md:hidden inline-flex items-center gap-1 px-4 h-12 font-semibold text-indigo-700">
                     <ChevronLeft size={18} /> Back to the list
                 </Link>
                 {!error ? (
@@ -131,7 +131,7 @@ const DocumentPane = ({ documentId, basePath, waitsForMe, onDecided, historyOpen
     return (
         <section aria-label={doc.title} className={frame}>
             <header className="relative flex flex-wrap md:flex-nowrap items-center shrink-0 gap-x-4 gap-y-2.5 min-h-[72px] md:h-[72px] pl-3 md:pl-6 pr-[18px] max-md:py-2.5 border-b border-line">
-                <Link to={basePath} aria-label="Back to the list" className="md:hidden grid place-items-center w-9 h-10 text-soft">
+                <Link to={basePath + query} aria-label="Back to the list" className="md:hidden grid place-items-center w-9 h-10 text-soft">
                     <ChevronLeft size={20} />
                 </Link>
                 <div className="flex flex-1 items-center gap-3 min-w-0 max-md:basis-3/4">

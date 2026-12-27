@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
-import { Check } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { Check, SearchX } from "lucide-react";
 import Button from "../../components/Button";
 import DocumentList from "./DocumentList";
 import DocumentPane from "./DocumentPane";
@@ -13,9 +13,10 @@ const DECISION_STAYS_MS = 1100;
 
 // The list on the left and the document on the right. The three document pages differ only in what they list.
 // The open document is in the URL, so Back, a refresh and a sent link work.
-const DocumentsWorkspace = ({ title, subtitle, basePath, groups, toApprove, describe, openNext = false, emptyTitle, emptyText }) => {
+const DocumentsWorkspace = ({ title, subtitle, basePath, groups, toApprove, describe, filter, searchPlaceholder, openNext = false, emptyTitle, emptyText }) => {
     const { documentId } = useParams();
     const navigate = useNavigate();
+    const { search: query } = useLocation(); // the search and the filter stay when another document opens
     const sideBySide = useMediaQuery("(min-width: 768px)");
     const fullscreen = useFullscreen();
     const history = useHistoryPanel();
@@ -33,8 +34,8 @@ const DocumentsWorkspace = ({ title, subtitle, basePath, groups, toApprove, desc
     // Open the first document, so the right side is never empty. On a phone the list comes first.
     const firstId = documents[0]?.documentId;
     useEffect(() => {
-        if (!documentId && loaded && firstId != null && sideBySide) navigate(`${basePath}/${firstId}`, { replace: true });
-    }, [documentId, loaded, firstId, sideBySide, basePath, navigate]);
+        if (!documentId && loaded && firstId != null && sideBySide) navigate(`${basePath}/${firstId}${query}`, { replace: true });
+    }, [documentId, loaded, firstId, sideBySide, basePath, query, navigate]);
 
     const onDecided = (id, status) => {
         setDecided({ id, status });
@@ -52,6 +53,8 @@ const DocumentsWorkspace = ({ title, subtitle, basePath, groups, toApprove, desc
         }, DECISION_STAYS_MS);
     };
 
+    const filtering = filter?.active ?? false;
+    const total = lists.reduce((sum, list) => sum + list.total, 0);
     const nothingToShow = loaded && documents.length === 0 && lists.every((list) => !list.error);
 
     return (
@@ -59,8 +62,11 @@ const DocumentsWorkspace = ({ title, subtitle, basePath, groups, toApprove, desc
             <DocumentList
                 className={documentId ? "max-md:hidden" : ""}
                 title={title}
-                subtitle={subtitle}
+                subtitle={filtering && loaded ? `${total} ${total === 1 ? "document" : "documents"} found` : subtitle}
                 basePath={basePath}
+                query={query}
+                filter={filter}
+                searchPlaceholder={searchPlaceholder}
                 groups={groups}
                 selectedId={documentId}
                 describe={(doc) => describe(doc.documentId === decided?.id ? { ...doc, documentStatus: decided.status } : doc, waitingIds.has(doc.documentId) && doc.documentId !== decided?.id)}
@@ -71,6 +77,7 @@ const DocumentsWorkspace = ({ title, subtitle, basePath, groups, toApprove, desc
                     key={documentId}
                     documentId={documentId}
                     basePath={basePath}
+                    query={query}
                     waitsForMe={waitingIds.has(Number(documentId))}
                     onDecided={onDecided}
                     historyOpen={history.open}
@@ -80,14 +87,20 @@ const DocumentsWorkspace = ({ title, subtitle, basePath, groups, toApprove, desc
             ) : (
                 nothingToShow && (
                     <section className="max-md:hidden flex flex-col flex-1 items-center justify-center gap-1 p-6 text-center bg-white">
-                        <span className="grid place-items-center w-12 h-12 mb-2 rounded-full bg-[#DDF1EC] text-teal-800">
-                            <Check size={22} />
+                        <span className={`grid place-items-center w-12 h-12 mb-2 rounded-full ${filtering ? "bg-[#E8E8FC] text-indigo-700" : "bg-[#DDF1EC] text-teal-800"}`}>
+                            {filtering ? <SearchX size={22} /> : <Check size={22} />}
                         </span>
-                        <h2 className="text-lg font-semibold">{emptyTitle}</h2>
-                        <p className="mb-3 text-soft">{emptyText}</p>
-                        <Button as={Link} size="lg" to="/">
-                            Back to Home
-                        </Button>
+                        <h2 className="text-lg font-semibold">{filtering ? "No documents found" : emptyTitle}</h2>
+                        <p className="mb-3 text-soft">{filtering ? "Try another word or another status." : emptyText}</p>
+                        {filtering ? (
+                            <Button size="lg" onClick={filter.clear}>
+                                Show all documents
+                            </Button>
+                        ) : (
+                            <Button as={Link} size="lg" to="/">
+                                Back to Home
+                            </Button>
+                        )}
                     </section>
                 )
             )}

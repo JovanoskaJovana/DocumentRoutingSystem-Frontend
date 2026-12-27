@@ -31,16 +31,16 @@ const documentRepository = {
         const { data } = await axiosInstance.get("/documents/routedToMe/inbox", { params: { page, size }});
         return data;
     },
-    getRoutedToEmployeeDepartment: async (page = 0, size = 10) => {
-        const { data } = await axiosInstance.get("/documents/routedToMyDepartment", { params: { page, size }});
+    getRoutedToEmployeeDepartment: async (page, size, statuses, search) => {
+        const { data } = await axiosInstance.get("/documents/routedToMyDepartment", { params: { page, size, status: statuses?.join(","), search: search || undefined }});
         return data;
     },
     getDocument: async (documentId) => {
         const { data } = await axiosInstance.get(`/documents/${documentId}`);
         return data;
     },
-    getMyDocuments: async (page, size, statuses) => {
-        const { data } = await axiosInstance.get("/documents/uploadedDocuments", { params: { page, size, status: statuses.join(",") }});
+    getMyDocuments: async (page, size, statuses, search) => {
+        const { data } = await axiosInstance.get("/documents/uploadedDocuments", { params: { page, size, status: statuses.join(","), search: search || undefined }});
         return data;
     },
     getUpdates: async (limit) => {

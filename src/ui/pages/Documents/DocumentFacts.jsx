@@ -18,10 +18,10 @@ const Responsible = ({ doc, canDecide, decidedByMe, actions }) => {
         const decision = actions?.findLast((action) => action.actionType === doc.documentStatus);
         return <Fact label={doc.documentStatus === STATUS.APPROVED ? "Approved by" : "Rejected by"}>{decidedByMe ? "You" : (decision?.performedByEmployee ?? "—")}</Fact>;
     }
-    if (doc.documentStatus !== STATUS.ROUTED) return <Fact label="Department" warning>Not chosen yet</Fact>;
+    if (doc.documentStatus !== STATUS.ROUTED) return <Fact label="Department" warning title="Not chosen yet"><span className="truncate">Not chosen yet</span></Fact>;
 
     const people = doc.routedToEmployees ?? [];
-    if (people.length === 0) return <Fact label="Waiting for" warning>Nobody can approve it</Fact>;
+    if (people.length === 0) return <Fact label="Waiting for" warning title="Nobody can approve it"><span className="truncate">Nobody can approve it</span></Fact>;
     if (canDecide) return <Fact label="Waiting for" title={people.join(", ")}>{people.length > 1 ? `You and ${people.length - 1} more` : "You"}</Fact>;
     return <Fact label="Waiting for" title={people.join(", ")}><span className="truncate">{names(people)}</span></Fact>;
 };

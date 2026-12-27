@@ -190,7 +190,7 @@ const HomePage = () => {
     const { canApprove, openNewDocument } = useAppShell();
     const toApprove = useToApprove(canApprove);
     const mine = useMyOpenDocuments(ROWS);
-    const department = useDepartmentList(20);
+    const department = useDepartmentList({ size: 20 });
     const updates = useUpdates(UPDATES);
     useKeepFresh(toApprove, mine, department, updates);
 

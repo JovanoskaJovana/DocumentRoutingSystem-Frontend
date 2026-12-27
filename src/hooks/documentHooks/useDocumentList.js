@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import useDocumentPage from "./useDocumentPage";
 import documentRepository from "../../repository/documentRepository";
 
@@ -20,11 +20,29 @@ const useDocumentList = (fetchPage, { size: firstSize = STEP, enabled = true } =
     };
 };
 
-const openDocuments = (page, size) => documentRepository.getMyDocuments(page, size, ["FAILED_ROUTING", "ROUTED"]);
-const completedDocuments = (page, size) => documentRepository.getMyDocuments(page, size, ["APPROVED", "REJECTED"]);
+// `statuses` is one text, for example "FAILED_ROUTING,ROUTED", so it is the same value in every render.
+const useMyDocuments = (statuses, { size, search = "", enabled } = {}) => {
+    const fetchPage = useCallback((page, pageSize) => documentRepository.getMyDocuments(page, pageSize, statuses.split(","), search), [statuses, search]);
+    return useDocumentList(fetchPage, { size, enabled });
+};
+
+const DEPARTMENT_STATUSES = { progress: ["ROUTED"], completed: ["APPROVED", "REJECTED"] }; // "all" sends no status
 
 // What waits for this person's decision, the oldest first. Regular employees can't approve, so nothing is asked for them.
 export const useToApprove = (canApprove) => useDocumentList(documentRepository.getRoutedToEmployeeInbox, { size: 200, enabled: canApprove });
-export const useMyOpenDocuments = (size) => useDocumentList(openDocuments, { size });
-export const useMyCompletedDocuments = () => useDocumentList(completedDocuments);
-export const useDepartmentList = (size) => useDocumentList(documentRepository.getRoutedToEmployeeDepartment, { size });
+
+export const useMyOpenDocuments = (size) => useMyDocuments("FAILED_ROUTING,ROUTED", { size });
+
+// The two lists of My documents. A list that the filter hides isn't loaded.
+export const useMyFilteredDocuments = ({ search, show }) => ({
+    open: useMyDocuments({ action: "FAILED_ROUTING", review: "ROUTED" }[show] ?? "FAILED_ROUTING,ROUTED", { search, enabled: show !== "completed" }),
+    completed: useMyDocuments("APPROVED,REJECTED", { search, enabled: show === "all" || show === "completed" }),
+});
+
+export const useDepartmentList = ({ size, search = "", show = "all" } = {}) => {
+    const fetchPage = useCallback(
+        (page, pageSize) => documentRepository.getRoutedToEmployeeDepartment(page, pageSize, DEPARTMENT_STATUSES[show], search),
+        [search, show]
+    );
+    return useDocumentList(fetchPage, { size });
+};
