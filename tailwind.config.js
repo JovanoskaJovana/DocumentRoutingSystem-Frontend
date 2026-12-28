@@ -41,5 +41,11 @@ export default {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // Low windows, for example a laptop: `low:` is a normal laptop, `very-low:` is a small one or a zoomed page.
+    ({ addVariant }) => {
+      addVariant('low', '@media (max-height: 850px)');
+      addVariant('very-low', '@media (max-height: 639px)');
+    },
+  ],
 };
